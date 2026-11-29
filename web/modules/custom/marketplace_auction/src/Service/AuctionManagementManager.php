@@ -9,6 +9,7 @@ use Drupal\Core\Database\Connection;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\marketplace_auction\Entity\Auction;
+use Drupal\marketplace_auction\ValueObject\ShippingSpecification;
 
 /**
  * Performs controlled auction management operations.
@@ -136,6 +137,8 @@ final class AuctionManagementManager {
     string $description,
     int $startingPrice,
     int $bidIncrement,
+    ?ShippingSpecification $shipping = NULL,
+    ?string $biddingMode = NULL,
   ): Auction {
 
     $title = trim($title);
@@ -163,6 +166,8 @@ final class AuctionManagementManager {
         $description,
         $startingPrice,
         $bidIncrement,
+        $shipping,
+        $biddingMode,
       ): void {
 
         $status = $auction->get('status')->value;
@@ -197,6 +202,35 @@ final class AuctionManagementManager {
         $auction->set('description', $description);
         $auction->set('starting_price', $startingPrice);
         $auction->set('bid_increment', $bidIncrement);
+
+        if ($shipping !== NULL) {
+          foreach ($shipping->toFieldValues() as $field => $value) {
+            $auction->set($field, $value);
+          }
+        }
+
+        if ($biddingMode !== NULL) {
+          if (!in_array($biddingMode, [
+            Auction::MODE_DIRECT,
+            Auction::MODE_PROXY,
+          ], TRUE)) {
+            throw new \DomainException('Invalid bidding mode.');
+          }
+
+          $config = \Drupal::config('marketplace_auction.settings');
+
+          if (
+            !($config->get('allow_seller_bidding_mode') ?? TRUE)
+            && $biddingMode !== $auction->get('bidding_mode')->value
+          ) {
+            throw new \DomainException(
+              'Changing the bidding mode is disabled.'
+            );
+          }
+
+          $auction->set('bidding_mode', $biddingMode);
+        }
+
       },
     );
   }

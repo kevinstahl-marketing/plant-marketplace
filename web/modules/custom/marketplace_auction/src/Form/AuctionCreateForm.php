@@ -16,6 +16,8 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
  */
 final class AuctionCreateForm extends FormBase {
 
+  use AuctionListingFormTrait;
+
   public function getFormId(): string {
     return 'marketplace_auction_create_form';
   }
@@ -61,45 +63,7 @@ final class AuctionCreateForm extends FormBase {
       '#rows' => 6,
     ];
 
-    $form['photos'] = [
-      '#type' => 'details',
-      '#title' => $this->t('Listing photographs'),
-      '#open' => TRUE,
-      '#tree' => TRUE,
-      '#description' => $this->t(
-        'Upload up to eight photographs. The first photograph is your cover image.'
-      ),
-    ];
-
-    for ($i = 0; $i < AuctionMediaManager::MAX_IMAGES; $i++) {
-      $form['photos'][$i] = [
-        '#type' => 'details',
-        '#title' => $i === 0
-          ? $this->t('Primary photograph')
-          : $this->t('Photograph @number', [
-            '@number' => $i + 1,
-          ]),
-        '#open' => $i === 0,
-      ];
-
-      $form['photos'][$i]['file'] = [
-        '#type' => 'managed_file',
-        '#title' => $this->t('Image'),
-        '#upload_location' => AuctionMediaManager::UPLOAD_LOCATION,
-        '#upload_validators' => AuctionMediaManager::getUploadValidators(),
-        '#multiple' => FALSE,
-        '#accept' => 'image/jpeg,image/png,image/webp',
-      ];
-
-      $form['photos'][$i]['alt'] = [
-        '#type' => 'textfield',
-        '#title' => $this->t('Alternative text'),
-        '#maxlength' => 255,
-        '#description' => $this->t(
-          'Describe what is visible in the photograph.'
-        ),
-      ];
-    }
+    $this->buildPhotoFields($form);
 
     $form['starting_price'] = [
       '#type' => 'number',
@@ -125,30 +89,7 @@ final class AuctionCreateForm extends FormBase {
       ),
     ];
 
-    $defaultMode = $config->get('default_bidding_mode')
-      ?? Auction::MODE_PROXY;
-
-    if ($config->get('allow_seller_bidding_mode') ?? TRUE) {
-      $form['bidding_mode'] = [
-        '#type' => 'radios',
-        '#title' => $this->t('Bidding mode'),
-        '#options' => [
-          Auction::MODE_PROXY => $this->t('Automatic proxy bidding'),
-          Auction::MODE_DIRECT => $this->t('Direct bidding'),
-        ],
-        '#default_value' => $defaultMode,
-        '#required' => TRUE,
-        '#description' => $this->t(
-          'Proxy bidding allows buyers to enter a maximum amount. Direct bidding places the entered amount immediately.'
-        ),
-      ];
-    }
-    else {
-      $form['bidding_mode'] = [
-        '#type' => 'value',
-        '#value' => $defaultMode,
-      ];
-    }
+    $this->buildBiddingMode($form);
 
     $form['duration'] = [
       '#type' => 'select',
@@ -164,48 +105,7 @@ final class AuctionCreateForm extends FormBase {
     ];
 
 
-    $form['shipping'] = [
-      '#type' => 'details',
-      '#title' => $this->t('Shipping information'),
-      '#description' => $this->t(
-        'Enter the estimated weight and dimensions of the packed shipment.'
-      ),
-      '#open' => TRUE,
-      '#tree' => TRUE,
-    ];
-
-    $measurements = [
-      'pounds' => ['Pounds', 0, 110, 1],
-      'ounces' => ['Ounces', 0, 15.99, 0.01],
-      'length' => ['Package length (inches)', 0.1, 118, 0.1],
-      'width' => ['Package width (inches)', 0.1, 118, 0.1],
-      'height' => ['Package height (inches)', 0.1, 118, 0.1],
-    ];
-
-    foreach ($measurements as $key => [$label, $min, $max, $step]) {
-      $form['shipping'][$key] = [
-        '#type' => 'number',
-        '#title' => $this->t($label),
-        '#required' => TRUE,
-        '#min' => $min,
-        '#max' => $max,
-        '#step' => $step,
-      ];
-
-      if (in_array($key, ['pounds', 'ounces'], TRUE)) {
-        $form['shipping'][$key]['#default_value'] = 0;
-      }
-    }
-
-    $form['shipping']['handling_days'] = [
-      '#type' => 'number',
-      '#title' => $this->t('Handling time (business days)'),
-      '#required' => TRUE,
-      '#min' => 1,
-      '#max' => 30,
-      '#step' => 1,
-      '#default_value' => 2,
-    ];
+    $this->buildShippingFields($form);
 
     $form['notice'] = [
       '#type' => 'item',
@@ -247,48 +147,7 @@ final class AuctionCreateForm extends FormBase {
     }
 
 
-    $shipping = $form_state->getValue('shipping', []);
-
-    try {
-      foreach ([
-        'pounds', 'ounces', 'length',
-        'width', 'height', 'handling_days',
-      ] as $key) {
-        if (!isset($shipping[$key]) || !is_numeric($shipping[$key])) {
-          throw new \DomainException('Enter all package measurements.');
-        }
-      }
-
-      if ((float) $shipping['handling_days'] !==
-        (float) (int) $shipping['handling_days']) {
-        throw new \DomainException('Handling time must be a whole number.');
-      }
-
-      if ((float) $shipping['pounds'] !==
-        (float) (int) $shipping['pounds']) {
-        throw new \DomainException('Enter whole pounds and remaining ounces.');
-      }
-
-      $specification = ShippingSpecification::fromImperial(
-        (float) $shipping['pounds'],
-        (float) $shipping['ounces'],
-        (float) $shipping['length'],
-        (float) $shipping['width'],
-        (float) $shipping['height'],
-        (int) $shipping['handling_days'],
-      );
-
-      $form_state->set(
-        'validated_shipping',
-        $specification->toFieldValues(),
-      );
-    }
-    catch (\DomainException $exception) {
-      $form_state->setErrorByName(
-        'shipping',
-        $exception->getMessage(),
-      );
-    }
+    $this->validateShipping($form_state);
 
     $photos = [];
     $seen = [];
@@ -342,50 +201,7 @@ final class AuctionCreateForm extends FormBase {
 
     $form_state->set('validated_photos', $photos);
 
-    foreach (['starting_price', 'bid_increment'] as $field) {
-      $value = (string) $form_state->getValue($field);
-
-      if (!preg_match('/^\d{1,6}(?:\.\d{1,2})?$/D', $value)) {
-        $form_state->setErrorByName(
-          $field,
-          $this->t('Enter a valid monetary amount.')
-        );
-        continue;
-      }
-
-      $parts = explode('.', $value, 2);
-
-      $cents = ((int) $parts[0] * 100)
-        + (int) str_pad($parts[1] ?? '', 2, '0');
-
-      if ($cents < 1 || $cents > 10000000) {
-        $form_state->setErrorByName(
-          $field,
-          $this->t('Amount is outside the allowed range.')
-        );
-        continue;
-      }
-
-      $form_state->set($field . '_cents', $cents);
-    }
-
-    if (trim((string) $form_state->getValue('title')) === '') {
-      $form_state->setErrorByName(
-        'title',
-        $this->t('Enter a listing title.')
-      );
-    }
-
-    $description = trim(
-      (string) $form_state->getValue('description')
-    );
-
-    if ($description === '' || mb_strlen($description) > 20000) {
-      $form_state->setErrorByName(
-        'description',
-        $this->t('Enter a description of up to 20,000 characters.')
-      );
-    }
+    $this->validateListingTerms($form_state);
   }
 
   public function submitForm(

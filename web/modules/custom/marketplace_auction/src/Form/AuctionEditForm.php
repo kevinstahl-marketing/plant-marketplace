@@ -7,9 +7,12 @@ namespace Drupal\marketplace_auction\Form;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\marketplace_auction\Entity\Auction;
+use Drupal\marketplace_auction\ValueObject\ShippingSpecification;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 final class AuctionEditForm extends FormBase {
+
+  use AuctionListingFormTrait;
 
   public function getFormId(): string {
     return 'marketplace_auction_edit_form';
@@ -86,6 +89,9 @@ final class AuctionEditForm extends FormBase {
       ];
     }
 
+    $this->buildBiddingMode($form, $auction);
+    $this->buildShippingFields($form, $auction);
+
     $form['notice'] = [
       '#type' => 'item',
       '#plain_text' => $this->t(
@@ -120,43 +126,8 @@ final class AuctionEditForm extends FormBase {
     FormStateInterface $form_state,
   ): void {
 
-    foreach (['starting_price', 'bid_increment'] as $field) {
-      $value = (string) $form_state->getValue($field);
-
-      if (!preg_match('/^\d{1,6}(?:\.\d{1,2})?$/D', $value)) {
-        $form_state->setErrorByName(
-          $field,
-          $this->t('Enter a valid monetary amount.')
-        );
-        continue;
-      }
-
-      $parts = explode('.', $value, 2);
-
-      $cents = ((int) $parts[0] * 100)
-        + (int) str_pad($parts[1] ?? '', 2, '0');
-
-      if ($cents < 1 || $cents > 10000000) {
-        $form_state->setErrorByName(
-          $field,
-          $this->t('Amount is outside the allowed range.')
-        );
-        continue;
-      }
-
-      $form_state->set($field . '_cents', $cents);
-    }
-
-    $description = trim(
-      (string) $form_state->getValue('description')
-    );
-
-    if ($description === '' || mb_strlen($description) > 20000) {
-      $form_state->setErrorByName(
-        'description',
-        $this->t('Enter a description of up to 20,000 characters.')
-      );
-    }
+    $this->validateListingTerms($form_state);
+    $this->validateShipping($form_state);
   }
 
   public function submitForm(
@@ -175,6 +146,10 @@ final class AuctionEditForm extends FormBase {
           (string) $form_state->getValue('description'),
           (int) $form_state->get('starting_price_cents'),
           (int) $form_state->get('bid_increment_cents'),
+          new ShippingSpecification(
+            ...array_values($form_state->get('validated_shipping'))
+          ),
+          (string) $form_state->getValue('bidding_mode'),
         );
 
       $this->messenger()->addStatus(

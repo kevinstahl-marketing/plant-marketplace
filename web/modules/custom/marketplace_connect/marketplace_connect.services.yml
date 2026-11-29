@@ -1,0 +1,6 @@
+services:
+  marketplace_connect.stripe_client:
+    class: Drupal\marketplace_connect\Service\StripeClientProvider
+    arguments:
+      - '@config.factory'
+      - '@entity_type.manager'

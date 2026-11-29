@@ -1,0 +1,121 @@
+<?php
+
+/**
+ * @file
+ * Marketplace Connect installation and storage.
+ */
+
+/**
+ * Implements hook_schema().
+ */
+function marketplace_connect_schema(): array {
+  return [
+    'marketplace_connect_account' => [
+      'description' => 'Seller Stripe connected account associations.',
+      'fields' => [
+        'id' => [
+          'type' => 'serial',
+          'not null' => TRUE,
+        ],
+        'seller_id' => [
+          'type' => 'int',
+          'unsigned' => TRUE,
+          'not null' => TRUE,
+        ],
+        'platform_account_id' => [
+          'type' => 'varchar',
+          'length' => 128,
+          'not null' => TRUE,
+        ],
+        'stripe_account_id' => [
+          'type' => 'varchar',
+          'length' => 128,
+          'not null' => FALSE,
+        ],
+        'mode' => [
+          'type' => 'varchar',
+          'length' => 8,
+          'not null' => TRUE,
+        ],
+        'country' => [
+          'type' => 'varchar',
+          'length' => 2,
+          'not null' => TRUE,
+        ],
+        'creation_key' => [
+          'type' => 'varchar',
+          'length' => 128,
+          'not null' => TRUE,
+        ],
+        'details_submitted' => [
+          'type' => 'int',
+          'size' => 'tiny',
+          'not null' => TRUE,
+          'default' => 0,
+        ],
+        'charges_enabled' => [
+          'type' => 'int',
+          'size' => 'tiny',
+          'not null' => TRUE,
+          'default' => 0,
+        ],
+        'payouts_enabled' => [
+          'type' => 'int',
+          'size' => 'tiny',
+          'not null' => TRUE,
+          'default' => 0,
+        ],
+        'transfers_status' => [
+          'type' => 'varchar',
+          'length' => 32,
+          'not null' => TRUE,
+          'default' => 'unknown',
+        ],
+        'disabled_reason' => [
+          'type' => 'varchar',
+          'length' => 255,
+          'not null' => FALSE,
+        ],
+        'requirements_due_count' => [
+          'type' => 'int',
+          'unsigned' => TRUE,
+          'not null' => TRUE,
+          'default' => 0,
+        ],
+        'created' => [
+          'type' => 'int',
+          'size' => 'big',
+          'not null' => TRUE,
+        ],
+        'changed' => [
+          'type' => 'int',
+          'size' => 'big',
+          'not null' => TRUE,
+        ],
+        'last_synced' => [
+          'type' => 'int',
+          'size' => 'big',
+          'not null' => FALSE,
+        ],
+      ],
+      'primary key' => ['id'],
+      'unique keys' => [
+        'seller_environment' => [
+          'seller_id',
+          'platform_account_id',
+          'mode',
+        ],
+        'remote_account' => [
+          'platform_account_id',
+          'stripe_account_id',
+          'mode',
+        ],
+        'creation_key' => ['creation_key'],
+      ],
+      'indexes' => [
+        'seller' => ['seller_id'],
+        'sync' => ['last_synced'],
+      ],
+    ],
+  ];
+}

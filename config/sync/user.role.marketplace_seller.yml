@@ -4,6 +4,7 @@ status: true
 dependencies:
   module:
     - marketplace_auction
+    - marketplace_connect
     - marketplace_seller
 id: marketplace_seller
 label: 'Marketplace seller'
@@ -14,5 +15,6 @@ permissions:
   - 'create marketplace seller profile'
   - 'edit own marketplace auctions'
   - 'edit own marketplace seller profile'
+  - 'manage own marketplace payment account'
   - 'place marketplace bids'
   - 'view marketplace auctions'

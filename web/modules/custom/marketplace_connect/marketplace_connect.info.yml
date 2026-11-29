@@ -1,0 +1,9 @@
+name: Marketplace Connect
+type: module
+description: 'Stripe connected account management and seller payment onboarding.'
+package: Marketplace
+core_version_requirement: ^11
+dependencies:
+  - marketplace_seller:marketplace_seller
+  - marketplace_finance:marketplace_finance
+  - commerce_stripe:commerce_stripe

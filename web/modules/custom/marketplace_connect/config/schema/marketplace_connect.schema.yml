@@ -1,0 +1,16 @@
+marketplace_connect.settings:
+  type: config_object
+  label: 'Marketplace Connect settings'
+  mapping:
+    enabled:
+      type: boolean
+      label: 'Enable connected account onboarding'
+    mode:
+      type: string
+      label: 'Stripe environment'
+    country:
+      type: string
+      label: 'Supported seller country'
+    gateway_id:
+      type: string
+      label: 'Platform payment gateway'

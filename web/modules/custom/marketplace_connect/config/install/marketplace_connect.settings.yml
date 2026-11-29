@@ -1,0 +1,4 @@
+enabled: false
+mode: test
+country: US
+gateway_id: ''

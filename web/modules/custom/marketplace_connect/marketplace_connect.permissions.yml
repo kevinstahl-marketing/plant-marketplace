@@ -1,0 +1,6 @@
+administer marketplace connect:
+  title: 'Administer marketplace payment connections'
+  restrict access: true
+
+manage own marketplace payment account:
+  title: 'Manage own marketplace payment account'

@@ -33,3 +33,16 @@ marketplace_seller.profile:
     _custom_access: '\Drupal\marketplace_seller\Form\SellerProfileForm::access'
   options:
     no_cache: TRUE
+
+marketplace_seller.storefront:
+  path: '/growers/{marketplace_seller}'
+  defaults:
+    _controller: '\Drupal\marketplace_seller\Controller\GrowerController::view'
+    _title_callback: '\Drupal\marketplace_seller\Controller\GrowerController::title'
+  requirements:
+    _permission: 'view marketplace sellers'
+    _custom_access: '\Drupal\marketplace_seller\Controller\GrowerController::access'
+  options:
+    parameters:
+      marketplace_seller:
+        type: entity:marketplace_seller

@@ -13,6 +13,7 @@ dependencies:
     - file
     - filter
     - marketplace_auction
+    - marketplace_seller
     - media
     - system
 _core:
@@ -30,5 +31,6 @@ permissions:
   - 'view commerce_product'
   - 'view commerce_shipping_method'
   - 'view marketplace auctions'
+  - 'view marketplace sellers'
   - 'view media'
   - 'view own commerce_order'

@@ -25,6 +25,7 @@ function marketplace_seller_dashboard_theme(
         'seller_location' => NULL,
         'statistics' => [],
         'create_link' => NULL,
+        'storefront_link' => NULL,
         'auctions' => NULL,
       ],
       'template' => 'marketplace-seller-dashboard',

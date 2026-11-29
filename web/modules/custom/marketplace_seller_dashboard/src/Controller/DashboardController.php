@@ -47,6 +47,16 @@ final class DashboardController extends ControllerBase {
       '#seller_location' => $seller->get('location')->value,
       '#statistics' => $statistics,
 
+      '#storefront_link' => [
+        '#type' => 'link',
+        '#title' => $this->t('View public store'),
+        '#url' => Url::fromRoute(
+          'marketplace_seller.storefront',
+          ['marketplace_seller' => $seller->id()],
+        ),
+        '#attributes' => ['class' => ['ui-button']],
+      ],
+
       '#create_link' => [
         '#type' => 'link',
         '#title' => $this->t('Create auction'),

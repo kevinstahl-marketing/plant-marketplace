@@ -218,6 +218,32 @@ final class SellerAdminForm extends FormBase {
 
       $seller->save();
 
+      $userStorage = \Drupal::entityTypeManager()
+        ->getStorage('user');
+
+      $uid = $seller->getUserId();
+
+      $userStorage->resetCache([$uid]);
+      $owner = $userStorage->load($uid);
+
+      if (!$owner) {
+        throw new \DomainException('Seller account not found.');
+      }
+
+      $rolesBefore = $owner->getRoles();
+
+      if ($seller->isActive()) {
+        $owner->addRole('marketplace_buyer');
+        $owner->addRole('marketplace_seller');
+      }
+      else {
+        $owner->removeRole('marketplace_seller');
+      }
+
+      if ($rolesBefore !== $owner->getRoles()) {
+        $owner->save();
+      }
+
       unset($transaction);
     }
     catch (\Throwable $exception) {

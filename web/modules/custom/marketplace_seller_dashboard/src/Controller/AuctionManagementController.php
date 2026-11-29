@@ -420,6 +420,73 @@ final class AuctionManagementController extends ControllerBase {
       ],
     ];
 
+    $status = $auction->get('status')->value;
+    $now = \Drupal::time()->getCurrentTime();
+
+    $build['operations'] = [
+      '#type' => 'container',
+      '#attributes' => [
+        'class' => ['auction-management__actions'],
+      ],
+    ];
+
+    if (
+      $count === 0
+      && in_array($status, [
+        Auction::STATUS_DRAFT,
+        Auction::STATUS_SCHEDULED,
+        Auction::STATUS_OPEN,
+      ], TRUE)
+      && (
+        $status === Auction::STATUS_DRAFT
+        || (int) $auction->get('ends_at')->value > $now
+      )
+    ) {
+      $build['operations']['edit'] = [
+        '#type' => 'link',
+        '#title' => $this->t('Edit listing'),
+        '#url' => Url::fromRoute(
+          'marketplace_auction.edit',
+          ['marketplace_auction' => $auction->id()],
+        ),
+        '#attributes' => ['class' => ['ui-button']],
+      ];
+    }
+
+    if ($status === Auction::STATUS_DRAFT) {
+      $build['operations']['publish'] = [
+        '#type' => 'link',
+        '#title' => $this->t('Publish or schedule'),
+        '#url' => Url::fromRoute(
+          'marketplace_auction.publish',
+          ['marketplace_auction' => $auction->id()],
+        ),
+        '#attributes' => ['class' => ['ui-button']],
+      ];
+    }
+
+    if (
+      $count === 0
+      && in_array($status, [
+        Auction::STATUS_DRAFT,
+        Auction::STATUS_SCHEDULED,
+        Auction::STATUS_OPEN,
+      ], TRUE)
+      && (
+        $status === Auction::STATUS_DRAFT
+        || (int) $auction->get('ends_at')->value > $now
+      )
+    ) {
+      $build['operations']['cancel'] = [
+        '#type' => 'link',
+        '#title' => $this->t('Cancel auction'),
+        '#url' => Url::fromRoute(
+          'marketplace_auction.cancel',
+          ['marketplace_auction' => $auction->id()],
+        ),
+      ];
+    }
+
     $build['preview'] = [
       '#type' => 'link',
       '#title' => $this->t('View auction listing'),

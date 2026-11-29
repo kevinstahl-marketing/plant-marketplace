@@ -28,7 +28,10 @@ display:
           field: id
           relationship: none
           plugin_id: field
-          label: ID
+          label: 'Manage auction'
+          alter:
+            make_link: true
+            path: 'seller/auctions/{{ id }}/manage'
         title:
           id: title
           table: marketplace_auction

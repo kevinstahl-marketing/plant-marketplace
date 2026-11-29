@@ -21,3 +21,42 @@ marketplace_auction.create:
     _user_is_logged_in: 'TRUE'
   options:
     no_cache: TRUE
+
+marketplace_auction.publish:
+  path: '/seller/auctions/{marketplace_auction}/publish'
+  defaults:
+    _form: '\Drupal\marketplace_auction\Form\AuctionPublishForm'
+    _title: 'Publish auction'
+  requirements:
+    _entity_access: 'marketplace_auction.manage'
+  options:
+    parameters:
+      marketplace_auction:
+        type: entity:marketplace_auction
+    no_cache: TRUE
+
+marketplace_auction.cancel:
+  path: '/seller/auctions/{marketplace_auction}/cancel'
+  defaults:
+    _form: '\Drupal\marketplace_auction\Form\AuctionCancelForm'
+    _title: 'Cancel auction'
+  requirements:
+    _entity_access: 'marketplace_auction.manage'
+  options:
+    parameters:
+      marketplace_auction:
+        type: entity:marketplace_auction
+    no_cache: TRUE
+
+marketplace_auction.edit:
+  path: '/seller/auctions/{marketplace_auction}/edit'
+  defaults:
+    _form: '\Drupal\marketplace_auction\Form\AuctionEditForm'
+    _title: 'Edit auction'
+  requirements:
+    _entity_access: 'marketplace_auction.manage'
+  options:
+    parameters:
+      marketplace_auction:
+        type: entity:marketplace_auction
+    no_cache: TRUE

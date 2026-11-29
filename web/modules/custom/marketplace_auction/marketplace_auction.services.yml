@@ -57,3 +57,11 @@ services:
     class: Drupal\marketplace_auction\Service\AuctionAccessPolicy
     arguments:
       - '@marketplace_seller.manager'
+
+  marketplace_auction.management:
+    class: Drupal\marketplace_auction\Service\AuctionManagementManager
+    arguments:
+      - '@entity_type.manager'
+      - '@database'
+      - '@datetime.time'
+      - '@marketplace_auction.access_policy'

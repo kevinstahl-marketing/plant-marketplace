@@ -1,0 +1,270 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\marketplace_auction\Service;
+
+use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Core\Database\Connection;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Session\AccountInterface;
+use Drupal\marketplace_auction\Entity\Auction;
+
+/**
+ * Performs controlled auction management operations.
+ */
+final class AuctionManagementManager {
+
+  public function __construct(
+    private readonly EntityTypeManagerInterface $entityTypeManager,
+    private readonly Connection $database,
+    private readonly TimeInterface $time,
+    private readonly AuctionAccessPolicy $accessPolicy,
+  ) {}
+
+  /**
+   * Publishes or schedules an existing draft.
+   */
+  public function publish(
+    int $auctionId,
+    AccountInterface $account,
+    int $durationHours,
+    ?int $startsAt = NULL,
+  ): Auction {
+
+    if (!in_array($durationHours, [24, 72, 120, 168], TRUE)) {
+      throw new \DomainException('Invalid auction duration.');
+    }
+
+    return $this->mutate(
+      $auctionId,
+      $account,
+      function (Auction $auction) use ($durationHours, $startsAt): void {
+
+        if ($auction->get('status')->value !== Auction::STATUS_DRAFT) {
+          throw new \DomainException('Only drafts can be published.');
+        }
+
+        if (!$auction->hasEligibleSeller()) {
+          throw new \DomainException('The seller is not eligible to publish.');
+        }
+
+        if ((int) $auction->get('bid_count')->value !== 0) {
+          throw new \DomainException('A draft cannot contain bids.');
+        }
+
+        if ($auction->get('images')->isEmpty()) {
+          throw new \DomainException('At least one photograph is required.');
+        }
+
+        if (trim((string) $auction->get('description')->value) === '') {
+          throw new \DomainException('A description is required.');
+        }
+
+        $now = $this->time->getCurrentTime();
+        $start = $startsAt ?? $now;
+
+        if ($start < $now) {
+          throw new \DomainException('The start time cannot be in the past.');
+        }
+
+        $end = $start + ($durationHours * 3600);
+
+        $auction->set('starts_at', $start);
+        $auction->set('ends_at', $end);
+        $auction->set('original_ends_at', $end);
+        $auction->set('extension_count', 0);
+
+        $auction->set(
+          'status',
+          $start > $now
+            ? Auction::STATUS_SCHEDULED
+            : Auction::STATUS_OPEN,
+        );
+      },
+    );
+  }
+
+  /**
+   * Cancels an eligible auction without deleting its record.
+   */
+  public function cancel(
+    int $auctionId,
+    AccountInterface $account,
+  ): Auction {
+
+    return $this->mutate(
+      $auctionId,
+      $account,
+      function (Auction $auction): void {
+
+        $status = $auction->get('status')->value;
+
+        if (!in_array($status, [
+          Auction::STATUS_DRAFT,
+          Auction::STATUS_SCHEDULED,
+          Auction::STATUS_OPEN,
+        ], TRUE)) {
+          throw new \DomainException('This auction cannot be cancelled.');
+        }
+
+        if ((int) $auction->get('bid_count')->value > 0) {
+          throw new \DomainException('Auctions with bids cannot be cancelled.');
+        }
+
+        if (
+          $status !== Auction::STATUS_DRAFT
+          && (int) $auction->get('ends_at')->value
+            <= $this->time->getCurrentTime()
+        ) {
+          throw new \DomainException('This auction is awaiting settlement.');
+        }
+
+        $auction->set('status', Auction::STATUS_CANCELLED);
+      },
+    );
+  }
+
+
+  /**
+   * Updates listing terms before bidding begins.
+   */
+  public function editListing(
+    int $auctionId,
+    AccountInterface $account,
+    string $title,
+    string $description,
+    int $startingPrice,
+    int $bidIncrement,
+  ): Auction {
+
+    $title = trim($title);
+    $description = trim($description);
+
+    if ($title === '' || mb_strlen($title) > 255) {
+      throw new \DomainException('Invalid listing title.');
+    }
+
+    if ($description === '' || mb_strlen($description) > 20000) {
+      throw new \DomainException('Invalid listing description.');
+    }
+
+    foreach ([$startingPrice, $bidIncrement] as $amount) {
+      if ($amount < 1 || $amount > 10000000) {
+        throw new \DomainException('Invalid monetary amount.');
+      }
+    }
+
+    return $this->mutate(
+      $auctionId,
+      $account,
+      function (Auction $auction) use (
+        $title,
+        $description,
+        $startingPrice,
+        $bidIncrement,
+      ): void {
+
+        $status = $auction->get('status')->value;
+
+        if (!in_array($status, [
+          Auction::STATUS_DRAFT,
+          Auction::STATUS_SCHEDULED,
+          Auction::STATUS_OPEN,
+        ], TRUE)) {
+          throw new \DomainException(
+            'This auction can no longer be edited.'
+          );
+        }
+
+        if ((int) $auction->get('bid_count')->value > 0) {
+          throw new \DomainException(
+            'Auction terms are locked because bidding has begun.'
+          );
+        }
+
+        if (
+          $status !== Auction::STATUS_DRAFT
+          && (int) $auction->get('ends_at')->value
+            <= $this->time->getCurrentTime()
+        ) {
+          throw new \DomainException(
+            'This auction is awaiting settlement.'
+          );
+        }
+
+        $auction->set('title', $title);
+        $auction->set('description', $description);
+        $auction->set('starting_price', $startingPrice);
+        $auction->set('bid_increment', $bidIncrement);
+      },
+    );
+  }
+
+  /**
+   * Locks, reloads, authorizes and validates an auction mutation.
+   */
+  private function mutate(
+    int $auctionId,
+    AccountInterface $account,
+    callable $operation,
+  ): Auction {
+
+    $storage = $this->entityTypeManager
+      ->getStorage('marketplace_auction');
+
+    $transaction = $this->database->startTransaction();
+
+    try {
+      $exists = $this->database
+        ->select('marketplace_auction', 'a')
+        ->fields('a', ['id'])
+        ->condition('id', $auctionId)
+        ->forUpdate()
+        ->execute()
+        ->fetchField();
+
+      if (!$exists) {
+        throw new \DomainException('Auction not found.');
+      }
+
+      $storage->resetCache([$auctionId]);
+
+      $auction = $storage->load($auctionId);
+
+      if (!$auction instanceof Auction) {
+        throw new \DomainException('Auction not found.');
+      }
+
+      if (!$this->accessPolicy->manage($auction, $account)->isAllowed()) {
+        throw new \DomainException('Auction management is not permitted.');
+      }
+
+      $operation($auction);
+
+      $violations = $auction->validate();
+
+      if (count($violations) > 0) {
+        throw new \DomainException(
+          (string) $violations->get(0)->getMessage()
+        );
+      }
+
+      $auction->save();
+
+      unset($transaction);
+
+      return $auction;
+    }
+    catch (\Throwable $exception) {
+      if (isset($transaction)) {
+        $transaction->rollBack();
+      }
+
+      $storage->resetCache([$auctionId]);
+
+      throw $exception;
+    }
+  }
+
+}

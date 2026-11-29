@@ -210,7 +210,7 @@ final class AuctionCreateForm extends FormBase {
     $form['notice'] = [
       '#type' => 'item',
       '#plain_text' => $this->t(
-        'Your auction will begin immediately after publishing.'
+        'Publish immediately or save your listing privately as a draft.'
       ),
     ];
 
@@ -218,9 +218,17 @@ final class AuctionCreateForm extends FormBase {
       '#type' => 'actions',
     ];
 
+    $form['actions']['draft'] = [
+      '#type' => 'submit',
+      '#value' => $this->t('Save as draft'),
+      '#marketplace_save' => TRUE,
+      '#marketplace_publish' => FALSE,
+    ];
+
     $form['actions']['submit'] = [
       '#type' => 'submit',
       '#value' => $this->t('Publish auction'),
+      '#marketplace_save' => TRUE,
       '#marketplace_publish' => TRUE,
     ];
 
@@ -234,7 +242,7 @@ final class AuctionCreateForm extends FormBase {
 
     $trigger = $form_state->getTriggeringElement();
 
-    if (empty($trigger['#marketplace_publish'])) {
+    if (empty($trigger['#marketplace_save'])) {
       return;
     }
 
@@ -385,6 +393,10 @@ final class AuctionCreateForm extends FormBase {
     FormStateInterface $form_state,
   ): void {
 
+    $publish = !empty(
+      $form_state->getTriggeringElement()['#marketplace_publish']
+    );
+
     try {
       $shipping = $form_state->get('validated_shipping');
 
@@ -407,6 +419,7 @@ final class AuctionCreateForm extends FormBase {
           $form_state->get('validated_photos', []),
           $specification,
           (string) $form_state->getValue('bidding_mode'),
+          $publish,
         );
     }
     catch (\DomainException $exception) {
@@ -416,7 +429,9 @@ final class AuctionCreateForm extends FormBase {
     }
 
     $this->messenger()->addStatus(
-      $this->t('Your auction has been published.')
+      $publish
+        ? $this->t('Your auction has been published.')
+        : $this->t('Your auction has been saved as a draft.')
     );
 
     $form_state->setRedirect(

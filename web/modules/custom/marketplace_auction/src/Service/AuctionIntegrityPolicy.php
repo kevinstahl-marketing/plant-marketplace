@@ -41,6 +41,49 @@ final class AuctionIntegrityPolicy {
     Auction $updated,
   ): void {
 
+    $previousStatus = $original->get('status')->value;
+    $nextStatus = $updated->get('status')->value;
+
+    $transitions = [
+      Auction::STATUS_DRAFT => [
+        Auction::STATUS_SCHEDULED,
+        Auction::STATUS_OPEN,
+        Auction::STATUS_CANCELLED,
+      ],
+      Auction::STATUS_SCHEDULED => [
+        Auction::STATUS_OPEN,
+        Auction::STATUS_CLOSED,
+        Auction::STATUS_CANCELLED,
+      ],
+      Auction::STATUS_OPEN => [
+        Auction::STATUS_CLOSED,
+        Auction::STATUS_CANCELLED,
+      ],
+      Auction::STATUS_CLOSED => [],
+      Auction::STATUS_CANCELLED => [],
+    ];
+
+    if ($previousStatus !== $nextStatus) {
+      if (!in_array(
+        $nextStatus,
+        $transitions[$previousStatus] ?? [],
+        TRUE
+      )) {
+        throw new \DomainException(
+          'Invalid auction status transition.'
+        );
+      }
+
+      if (
+        $nextStatus === Auction::STATUS_CANCELLED
+        && (int) $original->get('bid_count')->value > 0
+      ) {
+        throw new \DomainException(
+          'An auction with bids cannot be cancelled through ordinary management.'
+        );
+      }
+    }
+
     if ((int) $original->get('bid_count')->value === 0) {
       return;
     }

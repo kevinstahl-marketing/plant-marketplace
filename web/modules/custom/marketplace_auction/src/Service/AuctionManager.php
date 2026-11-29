@@ -39,6 +39,7 @@ final class AuctionManager {
     array $photos,
     ShippingSpecification $shipping,
     ?string $biddingMode = NULL,
+    bool $publish = TRUE,
   ): Auction {
 
     $seller = $this->sellerManager
@@ -136,7 +137,9 @@ final class AuctionManager {
           ],
           'seller_id' => $userId,
           'seller_profile_id' => $seller->id(),
-          'status' => Auction::STATUS_OPEN,
+          'status' => $publish
+            ? Auction::STATUS_OPEN
+            : Auction::STATUS_DRAFT,
           'currency' => 'USD',
           'bidding_mode' => $biddingMode,
           'starting_price' => $startingPrice,

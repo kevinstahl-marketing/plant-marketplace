@@ -8,3 +8,27 @@ marketplace_seller_dashboard.overview:
     _custom_access: '\Drupal\marketplace_seller_dashboard\Controller\DashboardController::access'
   options:
     no_cache: TRUE
+
+marketplace_seller_dashboard.auctions:
+  path: '/seller/auctions'
+  defaults:
+    _controller: '\Drupal\marketplace_seller_dashboard\Controller\AuctionManagementController::listing'
+    _title: 'Manage auctions'
+  requirements:
+    _permission: 'edit own marketplace auctions'
+    _custom_access: '\Drupal\marketplace_seller_dashboard\Controller\DashboardController::access'
+  options:
+    no_cache: TRUE
+
+marketplace_seller_dashboard.auction_manage:
+  path: '/seller/auctions/{marketplace_auction}/manage'
+  defaults:
+    _controller: '\Drupal\marketplace_seller_dashboard\Controller\AuctionManagementController::manage'
+    _title: 'Auction management'
+  requirements:
+    _entity_access: 'marketplace_auction.manage'
+  options:
+    parameters:
+      marketplace_auction:
+        type: entity:marketplace_auction
+    no_cache: TRUE

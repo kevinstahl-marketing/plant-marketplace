@@ -9,6 +9,7 @@ dependencies:
     - commerce_product
     - commerce_shipping
     - filter
+    - marketplace_auction
     - media
     - search
     - system
@@ -25,4 +26,5 @@ permissions:
   - 'use text format restricted_html'
   - 'view commerce_product'
   - 'view commerce_shipping_method'
+  - 'view marketplace auctions'
   - 'view media'

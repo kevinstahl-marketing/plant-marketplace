@@ -12,6 +12,7 @@ dependencies:
     - commerce_shipping
     - file
     - filter
+    - marketplace_auction
     - media
     - system
 _core:
@@ -28,5 +29,6 @@ permissions:
   - 'use text format basic_html'
   - 'view commerce_product'
   - 'view commerce_shipping_method'
+  - 'view marketplace auctions'
   - 'view media'
   - 'view own commerce_order'

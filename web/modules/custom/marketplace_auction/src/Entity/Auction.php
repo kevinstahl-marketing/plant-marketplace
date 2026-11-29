@@ -18,6 +18,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   label: new TranslatableMarkup('Auction'),
   label_collection: new TranslatableMarkup('Auctions'),
   handlers: [
+    'access' => 'Drupal\marketplace_auction\AuctionAccessControlHandler',
     'views_data' => 'Drupal\views\EntityViewsData',
   ],
   base_table: 'marketplace_auction',

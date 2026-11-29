@@ -52,3 +52,8 @@ services:
     class: Drupal\marketplace_auction\Service\AuctionSettlementManager
     arguments:
       - '@entity_type.manager'
+
+  marketplace_auction.access_policy:
+    class: Drupal\marketplace_auction\Service\AuctionAccessPolicy
+    arguments:
+      - '@marketplace_seller.manager'

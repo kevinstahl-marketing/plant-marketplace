@@ -57,10 +57,14 @@ final class DashboardController extends ControllerBase {
       ],
 
       '#auctions' => [
-        '#type' => 'view',
-        '#name' => 'seller_auctions',
-        '#display_id' => 'block_1',
-        '#arguments' => [(string) $uid],
+        '#type' => 'link',
+        '#title' => $this->t('Manage all auctions'),
+        '#url' => Url::fromRoute(
+          'marketplace_seller_dashboard.auctions'
+        ),
+        '#attributes' => [
+          'class' => ['ui-button'],
+        ],
       ],
 
       '#cache' => [

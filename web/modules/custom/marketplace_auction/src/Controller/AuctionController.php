@@ -7,7 +7,6 @@ namespace Drupal\marketplace_auction\Controller;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\marketplace_auction\Entity\Auction;
 use Drupal\marketplace_auction\Form\BidForm;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 final class AuctionController extends ControllerBase {
 
@@ -16,14 +15,6 @@ final class AuctionController extends ControllerBase {
     $auction = $marketplace_auction;
     $account = $this->currentUser();
     $now = \Drupal::time()->getCurrentTime();
-
-    $status = $auction->get('status')->value;
-
-    if (in_array($status, ['draft', 'scheduled', 'cancelled'], TRUE)
-      && !$account->hasPermission('administer marketplace auctions')
-      && (int) $account->id() !== $auction->getSellerId()) {
-      throw new NotFoundHttpException();
-    }
 
     $open = $auction->isOpen($now) && $auction->hasEligibleSeller();
     $count = (int) $auction->get('bid_count')->value;

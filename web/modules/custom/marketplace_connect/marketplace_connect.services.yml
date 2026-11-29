@@ -4,3 +4,13 @@ services:
     arguments:
       - '@config.factory'
       - '@entity_type.manager'
+
+  marketplace_connect.account_manager:
+    class: Drupal\marketplace_connect\Service\ConnectedAccountManager
+    arguments:
+      - '@database'
+      - '@config.factory'
+      - '@marketplace_connect.stripe_client'
+      - '@marketplace_seller.manager'
+      - '@lock'
+      - '@datetime.time'

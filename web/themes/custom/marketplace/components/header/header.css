@@ -8,6 +8,17 @@
   top: 0;
   z-index: var(--z-header, 100);
   padding: 14px var(--page-gutter);
+  transition: transform 220ms ease;
+}
+
+.site-header-area.is-scroll-hidden:not(.is-menu-open):not(:focus-within) {
+  transform: translateY(-110%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-header-area {
+    transition: none;
+  }
 }
 
 .site-header {

@@ -24,9 +24,42 @@
 
           const siteHeader = header.querySelector(".site-header");
 
+          let lastY = Math.max(0, window.scrollY);
+
           const updateHeader = () => {
-            siteHeader.classList.toggle("is-scrolled", window.scrollY > 20);
+            const currentY = Math.max(0, window.scrollY);
+            const delta = currentY - lastY;
+
+            siteHeader.classList.toggle(
+              "is-scrolled",
+              currentY > 20,
+            );
+
+            if (
+              currentY <= 20 ||
+              header.classList.contains("is-menu-open") ||
+              header.contains(document.activeElement)
+            ) {
+              header.classList.remove("is-scroll-hidden");
+              lastY = currentY;
+              return;
+            }
+
+            if (Math.abs(delta) < 8) {
+              return;
+            }
+
+            header.classList.toggle(
+              "is-scroll-hidden",
+              delta > 0 && currentY > header.offsetHeight,
+            );
+
+            lastY = currentY;
           };
+
+          header.addEventListener("focusin", () => {
+            header.classList.remove("is-scroll-hidden");
+          });
 
           updateHeader();
 
@@ -39,7 +72,10 @@
           });
 
           document.addEventListener("keydown", (event) => {
-            if (event.key === "Escape") {
+            if (
+              event.key === "Escape" &&
+              header.classList.contains("is-menu-open")
+            ) {
               setOpen(false);
               toggle.focus();
             }

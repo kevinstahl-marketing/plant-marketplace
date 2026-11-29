@@ -1,0 +1,210 @@
+uuid: b3ff365c-4b18-4f09-bab1-7e1162750a24
+langcode: en
+status: true
+dependencies:
+  module:
+    - marketplace_seller
+    - options
+    - user
+id: marketplace_admin_sellers
+label: 'Marketplace Sellers'
+module: views
+description: ''
+tag: Marketplace
+base_table: marketplace_seller
+base_field: id
+display:
+  default:
+    id: default
+    display_title: Default
+    display_plugin: default
+    position: 0
+    display_options:
+      title: 'Marketplace Sellers'
+      fields:
+        id:
+          id: id
+          table: marketplace_seller
+          field: id
+          relationship: none
+          plugin_id: field
+          label: ID
+        name:
+          id: name
+          table: marketplace_seller
+          field: name
+          relationship: none
+          plugin_id: field
+          label: 'Store name'
+        user_id:
+          id: user_id
+          table: marketplace_seller
+          field: user_id
+          relationship: none
+          plugin_id: field
+          label: 'Account owner'
+        location:
+          id: location
+          table: marketplace_seller
+          field: location
+          relationship: none
+          plugin_id: field
+          label: Location
+        status:
+          id: status
+          table: marketplace_seller
+          field: status
+          relationship: none
+          plugin_id: field
+          label: Status
+        created:
+          id: created
+          table: marketplace_seller
+          field: created
+          relationship: none
+          plugin_id: field
+          label: Created
+      pager:
+        type: full
+        options:
+          items_per_page: 25
+          expose:
+            items_per_page: true
+            items_per_page_label: 'Items per page'
+            items_per_page_options: '10, 25, 50, 100'
+            items_per_page_options_all: false
+      exposed_form:
+        type: basic
+        options:
+          submit_button: 'Apply filters'
+          reset_button: true
+          reset_button_label: Reset
+      access:
+        type: perm
+        options:
+          perm: 'administer marketplace sellers'
+      cache:
+        type: none
+      sorts:
+        id:
+          id: id
+          table: marketplace_seller
+          field: id
+          plugin_id: standard
+          order: DESC
+      filters:
+        name:
+          id: name
+          table: marketplace_seller
+          field: name
+          plugin_id: string
+          operator: contains
+          value: ''
+          group: 1
+          exposed: true
+          expose:
+            operator_id: name_op
+            label: Search
+            identifier: search
+            required: false
+        status:
+          id: status
+          table: marketplace_seller
+          field: status
+          plugin_id: string
+          operator: or
+          value: {  }
+          group: 1
+          exposed: true
+          expose:
+            operator_id: status_op
+            label: Status
+            identifier: status
+            required: false
+            multiple: false
+      style:
+        type: table
+        options:
+          columns:
+            id: id
+            name: name
+            user_id: user_id
+            location: location
+            status: status
+            created: created
+          default: '-1'
+          info:
+            id:
+              sortable: true
+              default_sort_order: asc
+              align: ''
+              separator: ''
+              empty_column: false
+              responsive: ''
+            name:
+              sortable: true
+              default_sort_order: asc
+              align: ''
+              separator: ''
+              empty_column: false
+              responsive: ''
+            user_id:
+              sortable: true
+              default_sort_order: asc
+              align: ''
+              separator: ''
+              empty_column: false
+              responsive: ''
+            location:
+              sortable: true
+              default_sort_order: asc
+              align: ''
+              separator: ''
+              empty_column: false
+              responsive: ''
+            status:
+              sortable: true
+              default_sort_order: asc
+              align: ''
+              separator: ''
+              empty_column: false
+              responsive: ''
+            created:
+              sortable: true
+              default_sort_order: asc
+              align: ''
+              separator: ''
+              empty_column: false
+              responsive: ''
+          empty_table: true
+      row:
+        type: fields
+      query:
+        type: views_query
+      display_extenders: {  }
+    cache_metadata:
+      max-age: -1
+      contexts:
+        - 'languages:language_content'
+        - 'languages:language_interface'
+        - url
+        - url.query_args
+        - user.permissions
+      tags: {  }
+  page_1:
+    id: page_1
+    display_title: 'Administration page'
+    display_plugin: page
+    position: 1
+    display_options:
+      display_extenders: {  }
+      path: admin/marketplace/sellers
+    cache_metadata:
+      max-age: -1
+      contexts:
+        - 'languages:language_content'
+        - 'languages:language_interface'
+        - url
+        - url.query_args
+        - user.permissions
+      tags: {  }

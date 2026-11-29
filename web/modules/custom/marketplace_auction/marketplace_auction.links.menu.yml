@@ -1,0 +1,6 @@
+marketplace_auction.admin_collection:
+  title: 'Marketplace auctions'
+  description: 'Browse and manage marketplace auctions.'
+  route_name: view.marketplace_admin_auctions.page_1
+  parent: commerce.admin_commerce
+  weight: 15

@@ -1,0 +1,255 @@
+uuid: 4b2c7d41-1e6a-4cf1-bb53-80ccebfa58c0
+langcode: en
+status: true
+dependencies:
+  module:
+    - marketplace_auction
+    - options
+    - user
+id: marketplace_admin_auctions
+label: 'Marketplace Auctions'
+module: views
+description: ''
+tag: Marketplace
+base_table: marketplace_auction
+base_field: id
+display:
+  default:
+    id: default
+    display_title: Default
+    display_plugin: default
+    position: 0
+    display_options:
+      title: 'Marketplace Auctions'
+      fields:
+        id:
+          id: id
+          table: marketplace_auction
+          field: id
+          relationship: none
+          plugin_id: field
+          label: ID
+        title:
+          id: title
+          table: marketplace_auction
+          field: title
+          relationship: none
+          plugin_id: field
+          label: Auction
+        seller_id:
+          id: seller_id
+          table: marketplace_auction
+          field: seller_id
+          relationship: none
+          plugin_id: field
+          label: Seller
+        status:
+          id: status
+          table: marketplace_auction
+          field: status
+          relationship: none
+          plugin_id: field
+          label: Status
+        bidding_mode:
+          id: bidding_mode
+          table: marketplace_auction
+          field: bidding_mode
+          relationship: none
+          plugin_id: field
+          label: 'Bidding mode'
+        starting_price:
+          id: starting_price
+          table: marketplace_auction
+          field: starting_price
+          relationship: none
+          plugin_id: field
+          label: 'Starting price (cents)'
+        current_price:
+          id: current_price
+          table: marketplace_auction
+          field: current_price
+          relationship: none
+          plugin_id: field
+          label: 'Current price (cents)'
+        bid_count:
+          id: bid_count
+          table: marketplace_auction
+          field: bid_count
+          relationship: none
+          plugin_id: field
+          label: Bids
+        ends_at:
+          id: ends_at
+          table: marketplace_auction
+          field: ends_at
+          relationship: none
+          plugin_id: field
+          label: Ends
+      pager:
+        type: full
+        options:
+          items_per_page: 25
+          expose:
+            items_per_page: true
+            items_per_page_label: 'Items per page'
+            items_per_page_options: '10, 25, 50, 100'
+            items_per_page_options_all: false
+      exposed_form:
+        type: basic
+        options:
+          submit_button: 'Apply filters'
+          reset_button: true
+          reset_button_label: Reset
+      access:
+        type: perm
+        options:
+          perm: 'administer marketplace auctions'
+      cache:
+        type: none
+      sorts:
+        id:
+          id: id
+          table: marketplace_auction
+          field: id
+          plugin_id: standard
+          order: DESC
+      filters:
+        title:
+          id: title
+          table: marketplace_auction
+          field: title
+          plugin_id: string
+          operator: contains
+          value: ''
+          group: 1
+          exposed: true
+          expose:
+            operator_id: title_op
+            label: Search
+            identifier: search
+            required: false
+        status:
+          id: status
+          table: marketplace_auction
+          field: status
+          plugin_id: string
+          operator: or
+          value: {  }
+          group: 1
+          exposed: true
+          expose:
+            operator_id: status_op
+            label: Status
+            identifier: status
+            required: false
+            multiple: false
+      style:
+        type: table
+        options:
+          columns:
+            id: id
+            title: title
+            seller_id: seller_id
+            status: status
+            bidding_mode: bidding_mode
+            starting_price: starting_price
+            current_price: current_price
+            bid_count: bid_count
+            ends_at: ends_at
+          default: '-1'
+          info:
+            id:
+              sortable: true
+              default_sort_order: asc
+              align: ''
+              separator: ''
+              empty_column: false
+              responsive: ''
+            title:
+              sortable: true
+              default_sort_order: asc
+              align: ''
+              separator: ''
+              empty_column: false
+              responsive: ''
+            seller_id:
+              sortable: true
+              default_sort_order: asc
+              align: ''
+              separator: ''
+              empty_column: false
+              responsive: ''
+            status:
+              sortable: true
+              default_sort_order: asc
+              align: ''
+              separator: ''
+              empty_column: false
+              responsive: ''
+            bidding_mode:
+              sortable: true
+              default_sort_order: asc
+              align: ''
+              separator: ''
+              empty_column: false
+              responsive: ''
+            starting_price:
+              sortable: true
+              default_sort_order: asc
+              align: ''
+              separator: ''
+              empty_column: false
+              responsive: ''
+            current_price:
+              sortable: true
+              default_sort_order: asc
+              align: ''
+              separator: ''
+              empty_column: false
+              responsive: ''
+            bid_count:
+              sortable: true
+              default_sort_order: asc
+              align: ''
+              separator: ''
+              empty_column: false
+              responsive: ''
+            ends_at:
+              sortable: true
+              default_sort_order: asc
+              align: ''
+              separator: ''
+              empty_column: false
+              responsive: ''
+          empty_table: true
+      row:
+        type: fields
+      query:
+        type: views_query
+      display_extenders: {  }
+    cache_metadata:
+      max-age: -1
+      contexts:
+        - 'languages:language_content'
+        - 'languages:language_interface'
+        - url
+        - url.query_args
+        - user.permissions
+      tags: {  }
+  page_1:
+    id: page_1
+    display_title: 'Administration page'
+    display_plugin: page
+    position: 1
+    display_options:
+      display_extenders: {  }
+      path: admin/marketplace/auctions
+    cache_metadata:
+      max-age: -1
+      contexts:
+        - 'languages:language_content'
+        - 'languages:language_interface'
+        - url
+        - url.query_args
+        - user.permissions
+      tags: {  }

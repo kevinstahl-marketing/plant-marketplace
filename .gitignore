@@ -30,3 +30,4 @@
 .vscode/
 .idea/
 .DS_Store
+/private/

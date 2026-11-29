@@ -160,119 +160,19 @@ final class AuctionManagementController extends ControllerBase {
       ],
     ];
 
-    $build['controls'] = [
-      '#type' => 'html_tag',
-      '#tag' => 'form',
-      '#attributes' => [
-        'method' => 'get',
-        'action' => Url::fromRoute(
-          'marketplace_seller_dashboard.auctions'
-        )->toString(),
-        'class' => ['auction-management__controls'],
-        'role' => 'search',
+    $build['controls'] = \Drupal::formBuilder()->getForm(
+      \Drupal\marketplace_seller_dashboard\Form\AuctionFilterForm::class,
+      [
+        'status' => $filter,
+        'q' => $search,
+        'sort' => $sort,
+        'limit' => $pageSize,
       ],
-      'status' => [
-        '#type' => 'html_tag',
-        '#tag' => 'input',
-        '#attributes' => [
-          'type' => 'hidden',
-          'name' => 'status',
-          'value' => $filter,
-        ],
-      ],
-      'search' => [
-        '#type' => 'container',
-        'label' => [
-          '#type' => 'html_tag',
-          '#tag' => 'label',
-          '#value' => $this->t('Search auctions'),
-          '#attributes' => ['for' => 'auction-search'],
-        ],
-        'input' => [
-          '#type' => 'html_tag',
-          '#tag' => 'input',
-          '#attributes' => [
-            'type' => 'search',
-            'class' => ['form-search'],
-            'name' => 'q',
-            'id' => 'auction-search',
-            'value' => $search,
-            'maxlength' => 100,
-            'placeholder' => $this->t('Auction title'),
-          ],
-        ],
-      ],
-    ];
-
-    foreach ([
-      'sort' => [
-        'label' => $this->t('Sort by'),
-        'value' => $sort,
-        'options' => array_map(
-          static fn(array $option) => $option[2],
-          $sortOptions,
-        ),
-      ],
-      'limit' => [
-        'label' => $this->t('Results per page'),
-        'value' => $pageSize,
-        'options' => [10 => '10', 25 => '25', 50 => '50'],
-      ],
-    ] as $name => $control) {
-      $element = [
-        '#type' => 'container',
-        'label' => [
-          '#type' => 'html_tag',
-          '#tag' => 'label',
-          '#value' => $control['label'],
-          '#attributes' => ['for' => 'auction-' . $name],
-        ],
-        'select' => [
-          '#type' => 'html_tag',
-          '#tag' => 'select',
-          '#attributes' => [
-            'name' => $name,
-            'class' => ['form-select'],
-            'id' => 'auction-' . $name,
-          ],
-        ],
-      ];
-
-      foreach ($control['options'] as $value => $label) {
-        $attributes = ['value' => $value];
-
-        if ((string) $value === (string) $control['value']) {
-          $attributes['selected'] = 'selected';
-        }
-
-        $element['select']['option_' . $value] = [
-          '#type' => 'html_tag',
-          '#tag' => 'option',
-          '#value' => $label,
-          '#attributes' => $attributes,
-        ];
-      }
-
-      $build['controls'][$name] = $element;
-    }
-
-    $build['controls']['apply'] = [
-      '#type' => 'html_tag',
-      '#tag' => 'button',
-      '#value' => $this->t('Apply'),
-      '#attributes' => [
-        'type' => 'submit',
-        'class' => ['ui-button'],
-      ],
-    ];
-
-    $build['controls']['reset'] = [
-      '#type' => 'link',
-      '#title' => $this->t('Reset'),
-      '#url' => Url::fromRoute(
-        'marketplace_seller_dashboard.auctions'
+      array_map(
+        static fn(array $option) => $option[2],
+        $sortOptions,
       ),
-    ];
+    );
 
     $rows = [];
 
@@ -463,6 +363,22 @@ final class AuctionManagementController extends ControllerBase {
           : $this->t('Edit listing'),
         '#url' => Url::fromRoute(
           'marketplace_auction.edit',
+          ['marketplace_auction' => $auction->id()],
+        ),
+        '#attributes' => ['class' => ['ui-button']],
+      ];
+    }
+
+    if (
+      $status === Auction::STATUS_SCHEDULED
+      && !$commercialTermsLocked
+      && $count === 0
+    ) {
+      $build['operations']['reschedule'] = [
+        '#type' => 'link',
+        '#title' => $this->t('Change schedule'),
+        '#url' => Url::fromRoute(
+          'marketplace_auction.publish',
           ['marketplace_auction' => $auction->id()],
         ),
         '#attributes' => ['class' => ['ui-button']],

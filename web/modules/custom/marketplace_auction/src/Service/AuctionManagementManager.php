@@ -269,6 +269,56 @@ final class AuctionManagementManager {
   }
 
   /**
+   * Changes the schedule of an auction that has not started.
+   */
+  public function reschedule(
+    int $auctionId,
+    AccountInterface $account,
+    int $startsAt,
+    int $durationHours,
+  ): Auction {
+
+    if (!in_array($durationHours, [24, 72, 120, 168], TRUE)) {
+      throw new \DomainException('Invalid auction duration.');
+    }
+
+    return $this->mutate(
+      $auctionId,
+      $account,
+      function (Auction $auction) use ($startsAt, $durationHours): void {
+        $now = $this->time->getCurrentTime();
+
+        if (
+          $auction->get('status')->value !== Auction::STATUS_SCHEDULED
+          || (int) $auction->get('starts_at')->value <= $now
+          || (int) $auction->get('bid_count')->value !== 0
+        ) {
+          throw new \DomainException(
+            'Only auctions that have not started can be rescheduled.'
+          );
+        }
+
+        if (!$auction->hasEligibleSeller()) {
+          throw new \DomainException('The seller is not eligible.');
+        }
+
+        if ($startsAt <= $now) {
+          throw new \DomainException(
+            'The new start time must be in the future.'
+          );
+        }
+
+        $endsAt = $startsAt + ($durationHours * 3600);
+
+        $auction->set('starts_at', $startsAt);
+        $auction->set('ends_at', $endsAt);
+        $auction->set('original_ends_at', $endsAt);
+        $auction->set('extension_count', 0);
+      },
+    );
+  }
+
+  /**
    * Locks, reloads, authorizes and validates an auction mutation.
    */
   private function mutate(

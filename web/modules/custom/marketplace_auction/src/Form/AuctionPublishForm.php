@@ -23,9 +23,22 @@ final class AuctionPublishForm extends FormBase {
 
     if (!$marketplace_auction
       || !$marketplace_auction->access('manage', $this->currentUser())
-      || $marketplace_auction->get('status')->value !== Auction::STATUS_DRAFT) {
+    ) {
       throw new AccessDeniedHttpException();
     }
+
+    $status = $marketplace_auction->get('status')->value;
+    $now = \Drupal::time()->getCurrentTime();
+
+    $rescheduling = $status === Auction::STATUS_SCHEDULED
+      && (int) $marketplace_auction->get('starts_at')->value > $now
+      && (int) $marketplace_auction->get('bid_count')->value === 0;
+
+    if ($status !== Auction::STATUS_DRAFT && !$rescheduling) {
+      throw new AccessDeniedHttpException();
+    }
+
+    $form_state->set('rescheduling', $rescheduling);
 
     $form_state->set('auction_id', (int) $marketplace_auction->id());
 
@@ -77,6 +90,30 @@ final class AuctionPublishForm extends FormBase {
       '#required' => TRUE,
     ];
 
+    if ($rescheduling) {
+      $form['publication'] = [
+        '#type' => 'value',
+        '#value' => 'scheduled',
+      ];
+
+      unset($form['starts_at']['#states']);
+
+      $form['starts_at']['#required'] = TRUE;
+
+      $form['starts_at']['#default_value'] =
+        \Drupal\Core\Datetime\DrupalDateTime::createFromTimestamp(
+          (int) $marketplace_auction->get('starts_at')->value,
+          date_default_timezone_get(),
+        );
+
+      $form['duration']['#default_value'] = (int) (
+        (
+          (int) $marketplace_auction->get('original_ends_at')->value
+          - (int) $marketplace_auction->get('starts_at')->value
+        ) / 3600
+      );
+    }
+
     $form['notice'] = [
       '#type' => 'item',
       '#plain_text' => $this->t(
@@ -90,7 +127,9 @@ final class AuctionPublishForm extends FormBase {
 
     $form['actions']['submit'] = [
       '#type' => 'submit',
-      '#value' => $this->t('Confirm publication'),
+      '#value' => $rescheduling
+        ? $this->t('Save schedule')
+        : $this->t('Confirm publication'),
       '#button_type' => 'primary',
     ];
 
@@ -139,13 +178,24 @@ final class AuctionPublishForm extends FormBase {
     $id = (int) $form_state->get('auction_id');
 
     try {
-      $auction = \Drupal::service('marketplace_auction.management')
-        ->publish(
+      $manager = \Drupal::service('marketplace_auction.management');
+
+      if ($form_state->get('rescheduling')) {
+        $auction = $manager->reschedule(
+          $id,
+          $this->currentUser(),
+          (int) $form_state->get('validated_start'),
+          (int) $form_state->getValue('duration'),
+        );
+      }
+      else {
+        $auction = $manager->publish(
           $id,
           $this->currentUser(),
           (int) $form_state->getValue('duration'),
           $form_state->get('validated_start'),
         );
+      }
     }
     catch (\DomainException $exception) {
       $this->messenger()->addError($exception->getMessage());

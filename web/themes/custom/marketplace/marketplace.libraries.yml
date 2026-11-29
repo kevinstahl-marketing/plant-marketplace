@@ -20,3 +20,10 @@ seller-dashboard:
       css/seller-dashboard.css: {}
   dependencies:
     - marketplace/global
+
+seller-portal:
+  css:
+    theme:
+      css/seller-portal.css: {}
+  dependencies:
+    - marketplace/global

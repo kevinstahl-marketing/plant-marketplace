@@ -1,0 +1,42 @@
+uuid: 0e2fddf6-cd59-4c18-8231-318cb16fe9f3
+langcode: en
+status: true
+dependencies:
+  config:
+    - system.menu.seller-portal
+  module:
+    - system
+    - user
+  theme:
+    - marketplace
+id: marketplace_seller_portal_menu
+theme: marketplace
+region: seller_sidebar
+weight: 0
+provider: null
+plugin: 'system_menu_block:seller-portal'
+settings:
+  id: 'system_menu_block:seller-portal'
+  label: 'Seller portal'
+  label_display: ''
+  provider: system
+  level: 1
+  depth: 0
+  expand_all_items: false
+visibility:
+  request_path:
+    id: request_path
+    negate: false
+    pages: |-
+      /seller/dashboard
+      /seller/auctions
+      /seller/auctions/*
+      /seller/profile
+  user_role:
+    id: user_role
+    negate: false
+    context_mapping:
+      user: '@user.current_user_context:current_user'
+    roles:
+      marketplace_seller: marketplace_seller
+      administrator: administrator

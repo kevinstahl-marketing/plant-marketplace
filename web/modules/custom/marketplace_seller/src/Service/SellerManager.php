@@ -181,4 +181,108 @@ final class SellerManager {
     }
   }
 
+
+  /**
+   * Updates the public profile of an active seller.
+   */
+  public function updateOwnProfile(
+    \Drupal\Core\Session\AccountInterface $account,
+    string $name,
+    string $description,
+    string $location,
+    string $shippingPolicy,
+  ): Seller {
+
+    if (
+      !$account->isAuthenticated()
+      || !$account->hasPermission('edit own marketplace seller profile')
+    ) {
+      throw new \DomainException('Profile editing is unavailable.');
+    }
+
+    $name = trim($name);
+    $description = trim($description);
+    $location = trim($location);
+    $shippingPolicy = trim($shippingPolicy);
+
+    if ($name === '' || mb_strlen($name) > 255) {
+      throw new \DomainException('Enter a valid store name.');
+    }
+
+    if ($location === '' || mb_strlen($location) > 255) {
+      throw new \DomainException('Enter a valid public location.');
+    }
+
+    if (
+      mb_strlen($description) > 20000
+      || mb_strlen($shippingPolicy) > 20000
+    ) {
+      throw new \DomainException('Profile text is too long.');
+    }
+
+    $uid = (int) $account->id();
+    $seller = $this->getActiveSellerForUser($uid);
+
+    if (!$seller) {
+      throw new \DomainException('An active seller profile is required.');
+    }
+
+    $id = (int) $seller->id();
+    $storage = $this->entityTypeManager
+      ->getStorage('marketplace_seller');
+
+    $database = \Drupal::database();
+    $transaction = $database->startTransaction();
+
+    try {
+      $exists = $database->select('marketplace_seller', 's')
+        ->fields('s', ['id'])
+        ->condition('id', $id)
+        ->forUpdate()
+        ->execute()
+        ->fetchField();
+
+      $storage->resetCache([$id]);
+
+      $seller = $this->getActiveSellerForUser($uid);
+
+      if (
+        !$exists
+        || !$seller
+        || (int) $seller->id() !== $id
+        || $seller->getUserId() !== $uid
+      ) {
+        throw new \DomainException('Seller profile is unavailable.');
+      }
+
+      $seller->set('name', $name);
+      $seller->set('description', $description);
+      $seller->set('location', $location);
+      $seller->set('shipping_policy', $shippingPolicy);
+
+      $violations = $seller->validate();
+
+      if (count($violations) > 0) {
+        throw new \DomainException(
+          (string) $violations->get(0)->getMessage()
+        );
+      }
+
+      $seller->save();
+
+      unset($transaction);
+
+      return $seller;
+    }
+    catch (\Throwable $exception) {
+      if (isset($transaction)) {
+        $transaction->rollBack();
+      }
+
+      $storage->resetCache([$id]);
+
+      throw $exception;
+    }
+  }
+
 }

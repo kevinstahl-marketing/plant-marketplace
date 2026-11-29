@@ -22,3 +22,14 @@ marketplace_seller.apply:
     _user_is_logged_in: 'TRUE'
   options:
     no_cache: TRUE
+
+marketplace_seller.profile:
+  path: '/seller/profile'
+  defaults:
+    _form: '\Drupal\marketplace_seller\Form\SellerProfileForm'
+    _title: 'Store profile'
+  requirements:
+    _permission: 'edit own marketplace seller profile'
+    _custom_access: '\Drupal\marketplace_seller\Form\SellerProfileForm::access'
+  options:
+    no_cache: TRUE

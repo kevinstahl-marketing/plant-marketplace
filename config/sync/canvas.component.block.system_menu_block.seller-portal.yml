@@ -1,0 +1,27 @@
+uuid: 9a75495b-0c3e-4c1c-acf0-8398ac46f5f6
+langcode: en
+status: false
+dependencies:
+  config:
+    - system.menu.seller-portal
+  module:
+    - system
+active_version: 5b1674bcc65abe97
+versioned_properties:
+  active:
+    settings:
+      default_settings:
+        id: 'system_menu_block:seller-portal'
+        label: 'Seller portal'
+        label_display: '0'
+        provider: system
+        level: 1
+        depth: null
+        expand_all_items: false
+    fallback_metadata:
+      slot_definitions: null
+label: 'Seller portal'
+id: block.system_menu_block.seller-portal
+provider: system
+source: block
+source_local_id: 'system_menu_block:seller-portal'

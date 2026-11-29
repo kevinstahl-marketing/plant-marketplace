@@ -1,0 +1,8 @@
+uuid: 28b904a1-f4f0-467e-a7fe-3c970eecd858
+langcode: en
+status: true
+dependencies: {  }
+id: seller-portal
+label: 'Seller portal'
+description: 'Navigation for marketplace sellers.'
+locked: false

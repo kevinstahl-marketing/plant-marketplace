@@ -1,0 +1,23 @@
+marketplace_seller_dashboard.portal_overview:
+  title: 'Overview'
+  route_name: marketplace_seller_dashboard.overview
+  menu_name: seller-portal
+  weight: 0
+
+marketplace_seller_dashboard.portal_auctions:
+  title: 'My auctions'
+  route_name: marketplace_seller_dashboard.auctions
+  menu_name: seller-portal
+  weight: 10
+
+marketplace_seller_dashboard.portal_create:
+  title: 'Create auction'
+  route_name: marketplace_auction.create
+  menu_name: seller-portal
+  weight: 20
+
+marketplace_seller_dashboard.portal_profile:
+  title: 'Store profile'
+  route_name: marketplace_seller.profile
+  menu_name: seller-portal
+  weight: 60

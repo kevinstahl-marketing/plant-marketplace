@@ -27,7 +27,20 @@
     {% endif %}
 
     <main id="main-content" class="site-main">
-        {% if is_front %}
+        {% if page.seller_sidebar %}
+            {{ attach_library('marketplace/seller-portal') }}
+
+            <div class="container seller-portal">
+                <aside class="seller-portal__sidebar"
+                       aria-label="{{ 'Seller navigation'|t }}">
+                    {{ page.seller_sidebar }}
+                </aside>
+
+                <div class="seller-portal__content">
+                    {{ page.content }}
+                </div>
+            </div>
+        {% elseif is_front %}
             {{ page.content }}
         {% else %}
             <div class="container">

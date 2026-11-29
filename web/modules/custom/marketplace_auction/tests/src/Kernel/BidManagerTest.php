@@ -230,9 +230,34 @@ final class BidManagerTest extends KernelTestBase {
   }
 
 
+  /**
+   * Creates a fresh auction fixture with committed terms.
+   */
+  private function replaceAuctionFixture(array $values): Auction {
+    $auction = $this->reloadAuction();
+
+    $this->assertSame(
+      0,
+      (int) $auction->get('bid_count')->value,
+      'Fixtures must be configured before bidding.',
+    );
+
+    $replacement = $auction->createDuplicate();
+
+    foreach ($values as $field => $value) {
+      $replacement->set($field, $value);
+    }
+
+    $replacement->save();
+    $this->auction = $replacement;
+
+    return $replacement;
+  }
+
   private function enableProxyBidding(): void {
-    $this->auction->set('bidding_mode', Auction::MODE_PROXY);
-    $this->auction->save();
+    $this->replaceAuctionFixture([
+      'bidding_mode' => Auction::MODE_PROXY,
+    ]);
   }
 
   public function testProxyCompetition(): void {
@@ -399,15 +424,14 @@ final class BidManagerTest extends KernelTestBase {
     $now = \Drupal::time()->getCurrentTime();
     $ends = $now + $remaining;
 
-    $auction = $this->reloadAuction();
-
-    $auction->set('starts_at', $now - 600);
-    $auction->set('ends_at', $ends);
-    $auction->set('original_ends_at', $ends);
-    $auction->set('soft_close_window', $window);
-    $auction->set('soft_close_extension', $extension);
-    $auction->set('extension_count', 0);
-    $auction->save();
+    $this->replaceAuctionFixture([
+      'starts_at' => $now - 600,
+      'ends_at' => $ends,
+      'original_ends_at' => $ends,
+      'soft_close_window' => $window,
+      'soft_close_extension' => $extension,
+      'extension_count' => 0,
+    ]);
 
     return $ends;
   }
@@ -562,8 +586,15 @@ final class BidManagerTest extends KernelTestBase {
         $this->fail("Protected field $field was modified.");
       }
       catch (\Drupal\Core\Entity\EntityStorageException $e) {
-        $this->assertStringContainsString(
-          'cannot change after bidding begins',
+        $this->assertTrue(
+          str_contains(
+            $e->getMessage(),
+            sprintf('Auction field "%s" cannot change after bidding begins.', $field),
+          )
+          || str_contains(
+            $e->getMessage(),
+            sprintf('Published auction field "%s" is locked.', $field),
+          ),
           $e->getMessage(),
         );
       }
@@ -628,11 +659,14 @@ final class BidManagerTest extends KernelTestBase {
     $auction->save();
   }
 
-  public function testTermsEditableBeforeBidding(): void {
-    $auction = $this->reloadAuction();
+  public function testDraftTermsAreEditable(): void {
+    $auction = $this->replaceAuctionFixture([
+      'status' => Auction::STATUS_DRAFT,
+    ]);
 
     $auction->set('title', 'Updated Monstera');
     $auction->set('starting_price', 3000);
+    $auction->set('bidding_mode', Auction::MODE_PROXY);
     $auction->save();
 
     $auction = $this->reloadAuction();
@@ -642,6 +676,89 @@ final class BidManagerTest extends KernelTestBase {
       3000,
       (int) $auction->get('starting_price')->value,
     );
+    $this->assertSame(
+      Auction::MODE_PROXY,
+      $auction->get('bidding_mode')->value,
+    );
+  }
+
+  public function testLiveContentEditableBeforeBidding(): void {
+    $auction = $this->reloadAuction();
+
+    $auction->set('title', 'Updated Monstera');
+    $auction->save();
+
+    $this->assertSame(
+      'Updated Monstera',
+      $this->reloadAuction()->label(),
+    );
+  }
+
+  public function testPublishedCommercialTermsAreLocked(): void {
+    $changes = [
+      'starting_price' => 3000,
+      'bid_increment' => 500,
+      'bidding_mode' => Auction::MODE_PROXY,
+      'currency' => 'EUR',
+      'starts_at' => $this->clockTime - 1200,
+      'soft_close_window' => 300,
+      'package_weight_g' => 900,
+      'handling_days' => 7,
+    ];
+
+    foreach ($changes as $field => $value) {
+      $auction = $this->reloadAuction();
+      $before = $auction->get($field)->getValue();
+
+      $auction->set($field, $value);
+
+      try {
+        $auction->save();
+        $this->fail("Published field $field was modified.");
+      }
+      catch (\Drupal\Core\Entity\EntityStorageException $e) {
+        $this->assertStringContainsString(
+          sprintf('Published auction field "%s" is locked.', $field),
+          $e->getMessage(),
+        );
+      }
+
+      $this->assertSame(
+        $before,
+        $this->reloadAuction()->get($field)->getValue(),
+      );
+    }
+  }
+
+  public function testScheduledTermsLockAtStartTime(): void {
+    $auction = $this->replaceAuctionFixture([
+      'status' => Auction::STATUS_SCHEDULED,
+      'starts_at' => $this->clockTime + 60,
+    ]);
+
+    $auction->set('starting_price', 3000);
+    $auction->save();
+
+    $this->assertSame(
+      3000,
+      (int) $this->reloadAuction()->get('starting_price')->value,
+    );
+
+    // Terms become locked even if cron has not opened the auction.
+    $this->clockTime += 60;
+
+    $auction = $this->reloadAuction();
+    $auction->set('starting_price', 4000);
+
+    $this->expectException(
+      \Drupal\Core\Entity\EntityStorageException::class,
+    );
+
+    $this->expectExceptionMessage(
+      'Published auction field "starting_price" is locked.',
+    );
+
+    $auction->save();
   }
 
 

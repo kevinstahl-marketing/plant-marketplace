@@ -84,6 +84,74 @@ final class AuctionIntegrityPolicy {
       }
     }
 
+    // Terminal auction records must retain their historical terms.
+    if (in_array($previousStatus, [
+      Auction::STATUS_CLOSED,
+      Auction::STATUS_CANCELLED,
+    ], TRUE)) {
+      foreach (array_merge(self::PROTECTED_FIELDS, [
+        'ends_at',
+        'current_price',
+        'bid_count',
+        'leading_bid_id',
+        'extension_count',
+      ]) as $field) {
+        if (!$original->get($field)->equals($updated->get($field))) {
+          throw new \DomainException(
+            sprintf('Historical auction field "%s" is locked.', $field)
+          );
+        }
+      }
+    }
+
+    // Commercial terms are committed once an auction is live.
+    $commercialTermsLocked =
+      $previousStatus === Auction::STATUS_OPEN
+      || (
+        $previousStatus === Auction::STATUS_SCHEDULED
+        && (int) $original->get('starts_at')->value
+          <= \Drupal::time()->getCurrentTime()
+      );
+
+    if ($commercialTermsLocked) {
+      $committedFields = [
+        'seller_id',
+        'seller_profile_id',
+        'starting_price',
+        'bid_increment',
+        'bidding_mode',
+        'currency',
+        'starts_at',
+        'original_ends_at',
+        'soft_close_window',
+        'soft_close_extension',
+        'package_weight_g',
+        'package_length_mm',
+        'package_width_mm',
+        'package_height_mm',
+        'handling_days',
+      ];
+
+      foreach ($committedFields as $field) {
+        if (!$original->get($field)->equals($updated->get($field))) {
+          throw new \DomainException(
+            sprintf('Published auction field "%s" is locked.', $field)
+          );
+        }
+      }
+
+      // Only the bidding engine may extend an auction with bids.
+      if (
+        (int) $original->get('bid_count')->value === 0
+        && (int) $updated->get('bid_count')->value === 0
+        && !$original->get('ends_at')->equals($updated->get('ends_at'))
+      ) {
+        throw new \DomainException(
+          'A live auction deadline cannot be changed.'
+        );
+      }
+    }
+
     if ((int) $original->get('bid_count')->value === 0) {
       return;
     }

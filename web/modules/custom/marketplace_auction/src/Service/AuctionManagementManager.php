@@ -198,6 +198,39 @@ final class AuctionManagementManager {
           );
         }
 
+        $commercialTermsLocked =
+          $status === Auction::STATUS_OPEN
+          || (
+            $status === Auction::STATUS_SCHEDULED
+            && (int) $auction->get('starts_at')->value
+              <= $this->time->getCurrentTime()
+          );
+
+        if ($commercialTermsLocked) {
+          if (
+            $startingPrice !== (int) $auction->get('starting_price')->value
+            || $bidIncrement !== (int) $auction->get('bid_increment')->value
+            || (
+              $biddingMode !== NULL
+              && $biddingMode !== $auction->get('bidding_mode')->value
+            )
+          ) {
+            throw new \DomainException(
+              'Published auction terms cannot be changed.'
+            );
+          }
+
+          if ($shipping !== NULL) {
+            foreach ($shipping->toFieldValues() as $field => $value) {
+              if ((int) $auction->get($field)->value !== (int) $value) {
+                throw new \DomainException(
+                  'Published shipping specifications cannot be changed.'
+                );
+              }
+            }
+          }
+        }
+
         $auction->set('title', $title);
         $auction->set('description', $description);
         $auction->set('starting_price', $startingPrice);

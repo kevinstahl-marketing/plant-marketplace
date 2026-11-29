@@ -350,6 +350,21 @@ final class AuctionManagementController extends ControllerBase {
   public function manage(Auction $marketplace_auction): array {
     $auction = $marketplace_auction;
 
+    $status = $auction->get('status')->value;
+    $now = \Drupal::time()->getCurrentTime();
+
+    $commercialTermsLocked =
+      $status === Auction::STATUS_OPEN
+      || (
+        $status === Auction::STATUS_SCHEDULED
+        && (int) $auction->get('starts_at')->value <= $now
+      );
+
+    $terminal = in_array($status, [
+      Auction::STATUS_CLOSED,
+      Auction::STATUS_CANCELLED,
+    ], TRUE);
+
     $count = (int) $auction->get('bid_count')->value;
 
     $price = $count > 0
@@ -413,15 +428,14 @@ final class AuctionManagementController extends ControllerBase {
         ],
         [
           $this->t('Auction terms'),
-          $count > 0
-            ? $this->t('Locked')
-            : $this->t('No bids received'),
+          $terminal || $count > 0
+            ? $this->t('All listing terms locked')
+            : ($commercialTermsLocked
+              ? $this->t('Commercial terms locked')
+              : $this->t('Editable')),
         ],
       ],
     ];
-
-    $status = $auction->get('status')->value;
-    $now = \Drupal::time()->getCurrentTime();
 
     $build['operations'] = [
       '#type' => 'container',
@@ -444,7 +458,9 @@ final class AuctionManagementController extends ControllerBase {
     ) {
       $build['operations']['edit'] = [
         '#type' => 'link',
-        '#title' => $this->t('Edit listing'),
+        '#title' => $commercialTermsLocked
+          ? $this->t('Edit listing information')
+          : $this->t('Edit listing'),
         '#url' => Url::fromRoute(
           'marketplace_auction.edit',
           ['marketplace_auction' => $auction->id()],

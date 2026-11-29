@@ -92,10 +92,62 @@ final class AuctionEditForm extends FormBase {
     $this->buildBiddingMode($form, $auction);
     $this->buildShippingFields($form, $auction);
 
+    $commercialTermsLocked = $status === Auction::STATUS_OPEN
+      || (
+        $status === Auction::STATUS_SCHEDULED
+        && (int) $auction->get('starts_at')->value
+          <= \Drupal::time()->getCurrentTime()
+      );
+
+    $form_state->set(
+      'commercial_terms_locked',
+      $commercialTermsLocked,
+    );
+
+    if ($commercialTermsLocked) {
+      foreach ([
+        'starting_price',
+        'bid_increment',
+        'bidding_mode',
+        'shipping',
+      ] as $field) {
+        unset($form[$field]);
+      }
+
+      $form['locked_terms'] = [
+        '#type' => 'details',
+        '#title' => $this->t('Locked auction terms'),
+        '#open' => TRUE,
+      ];
+
+      $form['locked_terms']['summary'] = [
+        '#theme' => 'item_list',
+        '#items' => [
+          $this->t('Starting price: $@price', [
+            '@price' => number_format(
+              (int) $auction->get('starting_price')->value / 100,
+              2,
+            ),
+          ]),
+          $this->t('Bid increment: $@price', [
+            '@price' => number_format(
+              (int) $auction->get('bid_increment')->value / 100,
+              2,
+            ),
+          ]),
+          $this->t('Bidding mode: @mode', [
+            '@mode' => $auction->get('bidding_mode')->value,
+          ]),
+          $this->t('Shipping specifications and auction deadlines are locked.'),
+        ],
+      ];
+    }
+
+
     $form['notice'] = [
       '#type' => 'item',
       '#plain_text' => $this->t(
-        'Auction terms become locked when the first bid is received.'
+        'Commercial terms are locked when the auction goes live. Listing content is locked when the first bid is received.'
       ),
     ];
 
@@ -126,6 +178,32 @@ final class AuctionEditForm extends FormBase {
     FormStateInterface $form_state,
   ): void {
 
+    if ($form_state->get('commercial_terms_locked')) {
+      $auction = \Drupal::entityTypeManager()
+        ->getStorage('marketplace_auction')
+        ->load($form_state->get('auction_id'));
+
+      if (!$auction) {
+        $form_state->setErrorByName('title', $this->t('Auction not found.'));
+        return;
+      }
+
+      foreach (['starting_price', 'bid_increment'] as $field) {
+        $form_state->setValue(
+          $field,
+          number_format(
+            (int) $auction->get($field)->value / 100,
+            2,
+            '.',
+            '',
+          ),
+        );
+      }
+
+      $this->validateListingTerms($form_state);
+      return;
+    }
+
     $this->validateListingTerms($form_state);
     $this->validateShipping($form_state);
   }
@@ -146,10 +224,14 @@ final class AuctionEditForm extends FormBase {
           (string) $form_state->getValue('description'),
           (int) $form_state->get('starting_price_cents'),
           (int) $form_state->get('bid_increment_cents'),
-          new ShippingSpecification(
-            ...array_values($form_state->get('validated_shipping'))
-          ),
-          (string) $form_state->getValue('bidding_mode'),
+          $form_state->get('commercial_terms_locked')
+            ? NULL
+            : new ShippingSpecification(
+              ...array_values($form_state->get('validated_shipping'))
+            ),
+          $form_state->get('commercial_terms_locked')
+            ? NULL
+            : (string) $form_state->getValue('bidding_mode'),
         );
 
       $this->messenger()->addStatus(

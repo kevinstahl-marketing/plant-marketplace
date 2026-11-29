@@ -1,0 +1,6 @@
+marketplace_connect.payments:
+  title: 'Payments'
+  description: 'Manage your seller payment account.'
+  route_name: marketplace_connect.payments
+  menu_name: seller-portal
+  weight: 50

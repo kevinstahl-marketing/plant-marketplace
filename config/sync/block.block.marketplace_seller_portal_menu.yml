@@ -32,6 +32,7 @@ visibility:
       /seller/auctions
       /seller/auctions/*
       /seller/profile
+      /seller/payments
   user_role:
     id: user_role
     negate: false

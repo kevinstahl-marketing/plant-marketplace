@@ -1,0 +1,10 @@
+marketplace_connect.payments:
+  path: '/seller/payments'
+  defaults:
+    _form: '\Drupal\marketplace_connect\Form\PaymentAccountForm'
+    _title: 'Payment account'
+  requirements:
+    _permission: 'manage own marketplace payment account'
+    _custom_access: '\Drupal\marketplace_connect\Form\PaymentAccountForm::access'
+  options:
+    no_cache: TRUE

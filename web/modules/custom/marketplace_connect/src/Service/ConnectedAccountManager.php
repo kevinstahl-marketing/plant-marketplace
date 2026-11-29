@@ -184,6 +184,59 @@ final class ConnectedAccountManager {
     }
   }
 
+  public function getAccount(
+    AccountInterface $account,
+  ): ?array {
+    $this->assertEnabled();
+
+    $sellerId = $this->resolveSeller($account);
+    $platform = $this->provider->getPlatformAccount();
+
+    return $this->load(
+      $sellerId,
+      (string) $platform->id,
+    );
+  }
+
+  public function createOnboardingLink(
+    AccountInterface $account,
+  ): string {
+    $record = $this->ensureAccount($account);
+
+    $this->assertEnabled();
+
+    if ($this->resolveSeller($account) !== (int) $record['seller_id']) {
+      throw new \DomainException(
+        'Seller account identity mismatch.'
+      );
+    }
+
+    $stripe = $this->provider->getClient();
+
+    $platform = $stripe->accounts->retrieve();
+
+    if ($platform->id !== $record['platform_account_id']) {
+      throw new \RuntimeException(
+        'Stripe platform identity mismatch.'
+      );
+    }
+
+    $returnUrl = \Drupal\Core\Url::fromRoute(
+      'marketplace_connect.payments',
+      [],
+      ['absolute' => TRUE],
+    )->toString();
+
+    $link = $stripe->accountLinks->create([
+      'account' => $record['stripe_account_id'],
+      'refresh_url' => $returnUrl,
+      'return_url' => $returnUrl,
+      'type' => 'account_onboarding',
+    ]);
+
+    return (string) $link->url;
+  }
+
   /**
    * Persists the current Stripe account observation.
    */

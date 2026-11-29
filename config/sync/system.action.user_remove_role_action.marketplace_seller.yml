@@ -1,0 +1,14 @@
+uuid: 482af45f-84f4-4c71-977f-ee4b41a668bc
+langcode: en
+status: true
+dependencies:
+  config:
+    - user.role.marketplace_seller
+  module:
+    - user
+id: user_remove_role_action.marketplace_seller
+label: 'Remove the Marketplace seller role from the selected user(s)'
+type: user
+plugin: user_remove_role_action
+configuration:
+  rid: marketplace_seller

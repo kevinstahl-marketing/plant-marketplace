@@ -1,0 +1,24 @@
+marketplace_seller.admin_edit:
+  path: '/admin/marketplace/sellers/{marketplace_seller}/edit'
+  defaults:
+    _form: '\Drupal\marketplace_seller\Form\SellerAdminForm'
+    _title: 'Edit marketplace seller'
+  requirements:
+    _permission: 'administer marketplace sellers'
+  options:
+    _admin_route: TRUE
+    parameters:
+      marketplace_seller:
+        type: entity:marketplace_seller
+    no_cache: TRUE
+
+marketplace_seller.apply:
+  path: '/seller/apply'
+  defaults:
+    _form: '\Drupal\marketplace_seller\Form\SellerApplicationForm'
+    _title: 'Become a seller'
+  requirements:
+    _permission: 'create marketplace seller profile'
+    _user_is_logged_in: 'TRUE'
+  options:
+    no_cache: TRUE

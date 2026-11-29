@@ -63,4 +63,122 @@ final class SellerManager {
     return $seller;
   }
 
+
+  /**
+   * Creates a pending seller application for an eligible account.
+   */
+  public function apply(
+    \Drupal\Core\Session\AccountInterface $account,
+    string $name,
+    string $description,
+    string $location,
+    string $shippingPolicy,
+  ): Seller {
+
+    if (
+      !$account->isAuthenticated()
+      || !$account->hasPermission('create marketplace seller profile')
+    ) {
+      throw new \DomainException(
+        'This account cannot apply to become a seller.'
+      );
+    }
+
+    $uid = (int) $account->id();
+    $name = trim($name);
+    $location = trim($location);
+    $description = trim($description);
+    $shippingPolicy = trim($shippingPolicy);
+
+    if ($name === '' || mb_strlen($name) > 255) {
+      throw new \DomainException('Enter a valid store name.');
+    }
+
+    if ($location === '' || mb_strlen($location) > 255) {
+      throw new \DomainException('Enter a valid public location.');
+    }
+
+    if (
+      mb_strlen($description) > 20000
+      || mb_strlen($shippingPolicy) > 20000
+    ) {
+      throw new \DomainException('Application text is too long.');
+    }
+
+    $database = \Drupal::database();
+    $transaction = $database->startTransaction();
+
+    $storage = $this->entityTypeManager
+      ->getStorage('marketplace_seller');
+
+    try {
+      $exists = $database->select('users', 'u')
+        ->fields('u', ['uid'])
+        ->condition('uid', $uid)
+        ->forUpdate()
+        ->execute()
+        ->fetchField();
+
+      if (!$exists) {
+        throw new \DomainException('Account not found.');
+      }
+
+      $userStorage = $this->entityTypeManager
+        ->getStorage('user');
+
+      $userStorage->resetCache([$uid]);
+      $user = $userStorage->load($uid);
+
+      if (!$user || !$user->isActive()) {
+        throw new \DomainException(
+          'An active account is required.'
+        );
+      }
+
+      $count = $storage->getQuery()
+        ->accessCheck(FALSE)
+        ->condition('user_id', $uid)
+        ->count()
+        ->execute();
+
+      if ($count > 0) {
+        throw new \DomainException(
+          'This account already has a seller profile.'
+        );
+      }
+
+      $seller = $storage->create([
+        'user_id' => $uid,
+        'name' => $name,
+        'description' => $description,
+        'location' => $location,
+        'shipping_policy' => $shippingPolicy,
+        'status' => Seller::STATUS_PENDING,
+      ]);
+
+      $violations = $seller->validate();
+
+      if (count($violations) > 0) {
+        throw new \DomainException(
+          (string) $violations->get(0)->getMessage()
+        );
+      }
+
+      $seller->save();
+
+      unset($transaction);
+
+      return $seller;
+    }
+    catch (\Throwable $exception) {
+      if (isset($transaction)) {
+        $transaction->rollBack();
+      }
+
+      $storage->resetCache();
+
+      throw $exception;
+    }
+  }
+
 }

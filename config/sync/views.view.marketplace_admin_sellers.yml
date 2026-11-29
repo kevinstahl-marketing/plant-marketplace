@@ -28,7 +28,10 @@ display:
           field: id
           relationship: none
           plugin_id: field
-          label: ID
+          label: 'Manage seller'
+          alter:
+            make_link: true
+            path: 'admin/marketplace/sellers/{{ id }}/edit'
         name:
           id: name
           table: marketplace_seller

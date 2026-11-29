@@ -1,0 +1,14 @@
+uuid: e7e8476b-1cf2-45a1-a6b6-6787f662279a
+langcode: en
+status: true
+dependencies:
+  config:
+    - user.role.marketplace_seller
+  module:
+    - user
+id: user_add_role_action.marketplace_seller
+label: 'Add the Marketplace seller role to the selected user(s)'
+type: user
+plugin: user_add_role_action
+configuration:
+  rid: marketplace_seller

@@ -1,0 +1,14 @@
+uuid: 0fed4160-f18f-4a8d-8149-7019832dc2c3
+langcode: en
+status: true
+dependencies:
+  config:
+    - user.role.marketplace_buyer
+  module:
+    - user
+id: user_add_role_action.marketplace_buyer
+label: 'Add the Marketplace buyer role to the selected user(s)'
+type: user
+plugin: user_add_role_action
+configuration:
+  rid: marketplace_buyer

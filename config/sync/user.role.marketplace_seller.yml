@@ -1,0 +1,18 @@
+uuid: 596ca7a2-4b12-48c9-b457-e54d2a914b8c
+langcode: en
+status: true
+dependencies:
+  module:
+    - marketplace_auction
+    - marketplace_seller
+id: marketplace_seller
+label: 'Marketplace seller'
+weight: 7
+is_admin: false
+permissions:
+  - 'create marketplace auctions'
+  - 'create marketplace seller profile'
+  - 'edit own marketplace auctions'
+  - 'edit own marketplace seller profile'
+  - 'place marketplace bids'
+  - 'view marketplace auctions'

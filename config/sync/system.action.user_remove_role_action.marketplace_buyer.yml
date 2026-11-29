@@ -1,0 +1,14 @@
+uuid: d1248d2c-9b99-45d5-8095-7d10a427af5f
+langcode: en
+status: true
+dependencies:
+  config:
+    - user.role.marketplace_buyer
+  module:
+    - user
+id: user_remove_role_action.marketplace_buyer
+label: 'Remove the Marketplace buyer role from the selected user(s)'
+type: user
+plugin: user_remove_role_action
+configuration:
+  rid: marketplace_buyer

@@ -1,0 +1,74 @@
+<?php
+
+/**
+ * @file
+ * Marketplace connected account integration.
+ */
+
+use Drupal\Core\Entity\EntityInterface;
+
+/**
+ * Implements hook_entity_presave().
+ */
+function marketplace_connect_entity_presave(EntityInterface $entity): void {
+  if ($entity->getEntityTypeId() !== 'marketplace_auction') {
+    return;
+  }
+
+  $status = $entity->get('status')->value;
+
+  if (!in_array($status, ['open', 'scheduled'], TRUE)) {
+    return;
+  }
+
+  // Only enforce readiness when initially committing an auction.
+  if (!$entity->isNew()) {
+    $original = $entity->getOriginal();
+
+    if (!$original || $original->get('status')->value !== 'draft') {
+      return;
+    }
+  }
+
+  if (!$entity->hasEligibleSeller()) {
+    throw new \DomainException(
+      'An eligible seller is required to publish an auction.'
+    );
+  }
+
+  // Resolve the actual seller, not the administrator performing the save.
+  $seller = $entity->getSellerProfile();
+  $account = $seller->get('user_id')->entity;
+
+  $manager = \Drupal::service(
+    'marketplace_connect.account_manager'
+  );
+
+  $policy = \Drupal::service(
+    'marketplace_connect.readiness_policy'
+  );
+
+  try {
+    $record = $manager->getAccount($account);
+
+    // Never provision a new Stripe account as a publishing side effect.
+    if (!empty($record['stripe_account_id'])) {
+      $record = $manager->ensureAccount($account);
+    }
+  }
+  catch (\Exception $exception) {
+    \Drupal::logger('marketplace_connect')->warning(
+      'Publishing readiness verification failed for seller @seller: @type.',
+      [
+        '@seller' => $seller->id(),
+        '@type' => get_class($exception),
+      ],
+    );
+
+    throw new \DomainException(
+      'Payment readiness could not be verified. Check your payment account and try again.'
+    );
+  }
+
+  $policy->assertReady($record);
+}

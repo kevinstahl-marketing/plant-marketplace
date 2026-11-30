@@ -14,3 +14,6 @@ services:
       - '@marketplace_seller.manager'
       - '@lock'
       - '@datetime.time'
+
+  marketplace_connect.readiness_policy:
+    class: Drupal\marketplace_connect\Service\PaymentReadinessPolicy

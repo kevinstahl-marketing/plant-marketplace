@@ -1,6 +1,6 @@
 _core:
   default_config_hash: TQRi5nDwh-YT6r3OqVip41h22B_mS-hwlkjoydyejyI
-enabled: false
+enabled: true
 mode: test
 country: US
 gateway_id: stripe_test

@@ -82,6 +82,19 @@ final class PaymentAccountForm extends FormBase {
 
     $connected = !empty($record['stripe_account_id']);
 
+    $ready = \Drupal::service(
+      'marketplace_connect.readiness_policy'
+    )->isReady($record);
+
+    $form['readiness'] = [
+      '#type' => 'item',
+      '#title' => $this->t('Auction publishing readiness'),
+      '#markup' => $ready
+        ? $this->t('Ready to publish auctions.')
+        : $this->t('Complete your payment setup before publishing auctions. You can still prepare drafts.'),
+    ];
+
+
     $form['status'] = [
       '#type' => 'table',
       '#header' => [

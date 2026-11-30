@@ -8,3 +8,13 @@ marketplace_connect.payments:
     _custom_access: '\Drupal\marketplace_connect\Form\PaymentAccountForm::access'
   options:
     no_cache: TRUE
+
+marketplace_connect.webhook:
+  path: '/webhooks/stripe/connect'
+  defaults:
+    _controller: '\Drupal\marketplace_connect\Controller\ConnectWebhookController::receive'
+  requirements:
+    _access: 'TRUE'
+  methods: [POST]
+  options:
+    no_cache: TRUE

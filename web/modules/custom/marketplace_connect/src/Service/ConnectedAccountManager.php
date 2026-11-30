@@ -184,6 +184,77 @@ final class ConnectedAccountManager {
     }
   }
 
+  /**
+   * Synchronizes an existing connected account without a seller session.
+   *
+   * Unknown accounts are ignored. This method never creates accounts.
+   */
+  public function synchronizeExistingAccount(
+    string $stripeAccountId,
+  ): ?array {
+    $this->assertEnabled();
+
+    if (!str_starts_with($stripeAccountId, 'acct_')) {
+      throw new \InvalidArgumentException(
+        'Invalid connected account identifier.'
+      );
+    }
+
+    $stripe = $this->provider->getClient();
+    $platform = $stripe->accounts->retrieve();
+    $platformId = (string) $platform->id;
+
+    if (!str_starts_with($platformId, 'acct_')) {
+      throw new \RuntimeException(
+        'Invalid Stripe platform identity.'
+      );
+    }
+
+    $record = $this->database
+      ->select(self::TABLE, 'a')
+      ->fields('a')
+      ->condition('platform_account_id', $platformId)
+      ->condition('stripe_account_id', $stripeAccountId)
+      ->condition('mode', 'test')
+      ->execute()
+      ->fetchAssoc();
+
+    if (!$record) {
+      return NULL;
+    }
+
+    $sellerId = (int) $record['seller_id'];
+
+    // Share the account creation and refresh lock.
+    $lockName = 'marketplace_connect.create.'
+      . hash('sha256', $platformId . ':' . $sellerId);
+
+    if (!$this->lock->acquire($lockName, 120.0)) {
+      throw new \RuntimeException(
+        'Connected account synchronization is already running.'
+      );
+    }
+
+    try {
+      $record = $this->load($sellerId, $platformId);
+
+      if (!$record
+        || $record['stripe_account_id'] !== $stripeAccountId) {
+        return NULL;
+      }
+
+      $remote = $stripe->accounts->retrieve(
+        $stripeAccountId,
+        [],
+      );
+
+      return $this->persistObservation($record, $remote);
+    }
+    finally {
+      $this->lock->release($lockName);
+    }
+  }
+
   public function getAccount(
     AccountInterface $account,
   ): ?array {

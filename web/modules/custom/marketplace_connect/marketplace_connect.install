@@ -10,6 +10,63 @@
  */
 function marketplace_connect_schema(): array {
   return [
+    'marketplace_connect_event' => [
+      'description' => 'Durable Stripe Connect webhook processing history.',
+      'fields' => [
+        'event_id' => [
+          'type' => 'varchar',
+          'length' => 128,
+          'not null' => TRUE,
+        ],
+        'event_type' => [
+          'type' => 'varchar',
+          'length' => 128,
+          'not null' => TRUE,
+        ],
+        'stripe_account_id' => [
+          'type' => 'varchar',
+          'length' => 128,
+          'not null' => TRUE,
+        ],
+        'mode' => [
+          'type' => 'varchar',
+          'length' => 8,
+          'not null' => TRUE,
+        ],
+        'status' => [
+          'type' => 'varchar',
+          'length' => 16,
+          'not null' => TRUE,
+          'default' => 'pending',
+        ],
+        'attempts' => [
+          'type' => 'int',
+          'unsigned' => TRUE,
+          'not null' => TRUE,
+          'default' => 0,
+        ],
+        'received' => [
+          'type' => 'int',
+          'size' => 'big',
+          'not null' => TRUE,
+        ],
+        'changed' => [
+          'type' => 'int',
+          'size' => 'big',
+          'not null' => TRUE,
+        ],
+        'processed' => [
+          'type' => 'int',
+          'size' => 'big',
+          'not null' => FALSE,
+        ],
+      ],
+      'primary key' => ['mode', 'event_id'],
+      'indexes' => [
+        'status' => ['status', 'changed'],
+        'account' => ['stripe_account_id'],
+      ],
+    ],
     'marketplace_connect_account' => [
       'description' => 'Seller Stripe connected account associations.',
       'fields' => [
@@ -118,4 +175,22 @@ function marketplace_connect_schema(): array {
       ],
     ],
   ];
+}
+
+/**
+ * Creates durable Connect webhook event storage.
+ */
+function marketplace_connect_update_11001(): string {
+  $schema = \Drupal::database()->schema();
+
+  if (!$schema->tableExists('marketplace_connect_event')) {
+    $definitions = marketplace_connect_schema();
+
+    $schema->createTable(
+      'marketplace_connect_event',
+      $definitions['marketplace_connect_event'],
+    );
+  }
+
+  return 'Created marketplace Connect event storage.';
 }

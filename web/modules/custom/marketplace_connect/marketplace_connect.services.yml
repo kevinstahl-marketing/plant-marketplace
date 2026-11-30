@@ -17,3 +17,11 @@ services:
 
   marketplace_connect.readiness_policy:
     class: Drupal\marketplace_connect\Service\PaymentReadinessPolicy
+
+  marketplace_connect.event_processor:
+    class: Drupal\marketplace_connect\Service\ConnectEventProcessor
+    arguments:
+      - '@database'
+      - '@lock'
+      - '@datetime.time'
+      - '@marketplace_connect.account_manager'

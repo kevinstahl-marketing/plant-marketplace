@@ -65,8 +65,11 @@ final class ConnectWebhookController extends ControllerBase {
     }
 
     try {
-      \Drupal::service('marketplace_connect.account_manager')
-        ->synchronizeExistingAccount($accountId);
+      \Drupal::service('marketplace_connect.event_processor')
+        ->processAccountUpdate(
+          (string) $event->id,
+          $accountId,
+        );
     }
     catch (\Exception $exception) {
       \Drupal::logger('marketplace_connect')->error(

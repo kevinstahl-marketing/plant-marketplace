@@ -141,6 +141,14 @@ final class PaymentAccountForm extends FormBase {
       '#submit' => ['::connect'],
     ];
 
+    if ($connected && !empty($record['details_submitted'])) {
+      $form['actions']['dashboard'] = [
+        '#type' => 'submit',
+        '#value' => $this->t('Open Stripe dashboard'),
+        '#submit' => ['::dashboard'],
+      ];
+    }
+
     if ($connected) {
       $form['actions']['refresh'] = [
         '#type' => 'submit',
@@ -222,6 +230,52 @@ final class PaymentAccountForm extends FormBase {
     }
 
     $form_state->setRedirect('marketplace_connect.payments');
+  }
+
+  public function dashboard(
+    array &$form,
+    FormStateInterface $form_state,
+  ): void {
+    try {
+      $url = \Drupal::service(
+        'marketplace_connect.account_manager'
+      )->createDashboardLink($this->currentUser());
+
+      $parts = parse_url($url);
+
+      if (
+        ($parts['scheme'] ?? '') !== 'https'
+        || !in_array(
+          $parts['host'] ?? '',
+          ['connect.stripe.com', 'dashboard.stripe.com'],
+          TRUE,
+        )
+      ) {
+        throw new \RuntimeException(
+          'Unexpected Stripe dashboard destination.'
+        );
+      }
+
+      $response = new TrustedRedirectResponse($url);
+
+      $response->headers->set(
+        'Cache-Control',
+        'private, no-store'
+      );
+
+      $form_state->setResponse($response);
+    }
+    catch (\Exception $exception) {
+      $this->logFailure('dashboard', $exception);
+
+      $this->messenger()->addError($this->t(
+        'Unable to open the Stripe dashboard.'
+      ));
+
+      $form_state->setRedirect(
+        'marketplace_connect.payments'
+      );
+    }
   }
 
   private function logFailure(

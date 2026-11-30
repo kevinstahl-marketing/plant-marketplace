@@ -198,6 +198,42 @@ final class ConnectedAccountManager {
     );
   }
 
+  public function createDashboardLink(
+    AccountInterface $account,
+  ): string {
+    $existing = $this->getAccount($account);
+
+    if (empty($existing['stripe_account_id'])) {
+      throw new \DomainException(
+        'No connected payment account exists.'
+      );
+    }
+
+    $record = $this->ensureAccount($account);
+
+    if (empty($record['details_submitted'])) {
+      throw new \DomainException(
+        'Complete Stripe onboarding first.'
+      );
+    }
+
+    $stripe = $this->provider->getClient();
+    $platform = $stripe->accounts->retrieve();
+
+    if ($platform->id !== $record['platform_account_id']) {
+      throw new \RuntimeException(
+        'Stripe platform identity mismatch.'
+      );
+    }
+
+    $link = $stripe->accounts->createLoginLink(
+      $record['stripe_account_id'],
+      [],
+    );
+
+    return (string) $link->url;
+  }
+
   public function createOnboardingLink(
     AccountInterface $account,
   ): string {

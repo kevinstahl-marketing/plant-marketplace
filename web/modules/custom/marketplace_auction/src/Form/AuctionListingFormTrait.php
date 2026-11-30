@@ -278,6 +278,24 @@ trait AuctionListingFormTrait {
   /**
    * Builds managed photograph upload fields.
    */
+  protected function resolvePhotoAlt(
+    string $alt,
+    string $title,
+    int $index,
+  ): string {
+    $alt = trim($alt);
+
+    if ($alt !== '') {
+      return $alt;
+    }
+
+    return mb_substr(
+      trim($title) . ' - Photograph ' . ($index + 1),
+      0,
+      255
+    );
+  }
+
   protected function buildPhotoFields(array &$form): void {
 
     $form['photos'] = [
@@ -315,7 +333,7 @@ trait AuctionListingFormTrait {
         '#title' => $this->t('Alternative text'),
         '#maxlength' => 255,
         '#description' => $this->t(
-          'Describe what is visible in the photograph.'
+          'Optional. If left blank, alternative text is generated from the listing title.'
         ),
       ];
     }

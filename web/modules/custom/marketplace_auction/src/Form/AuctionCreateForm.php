@@ -100,7 +100,7 @@ final class AuctionCreateForm extends FormBase {
         120 => $this->t('5 days'),
         168 => $this->t('7 days'),
       ],
-      '#default_value' => 168,
+      '#default_value' => (int) ($config->get('default_duration_hours') ?? 168),
       '#required' => TRUE,
     ];
 
@@ -158,7 +158,11 @@ final class AuctionCreateForm extends FormBase {
 
     foreach ($form_state->getValue('photos', []) as $index => $photo) {
       $fid = (int) ($photo['file'][0] ?? 0);
-      $alt = trim((string) ($photo['alt'] ?? ''));
+      $alt = $this->resolvePhotoAlt(
+        (string) ($photo['alt'] ?? ''),
+        (string) $form_state->getValue('title'),
+        (int) $index,
+      );
 
       if (!$fid) {
         continue;

@@ -176,6 +176,18 @@ final class AuctionManager {
           ->resetCache();
       }
 
+      // Entity storage may wrap business-rule exceptions.
+      $cause = $exception;
+
+      while ($cause instanceof \Drupal\Core\Entity\EntityStorageException
+        && $cause->getPrevious() !== NULL) {
+        $cause = $cause->getPrevious();
+      }
+
+      if ($cause instanceof \DomainException) {
+        throw $cause;
+      }
+
       throw $exception;
     }
 

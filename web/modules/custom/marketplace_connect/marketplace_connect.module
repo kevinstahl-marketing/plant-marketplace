@@ -72,3 +72,65 @@ function marketplace_connect_entity_presave(EntityInterface $entity): void {
 
   $policy->assertReady($record);
 }
+
+/**
+ * Implements hook_form_alter().
+ */
+function marketplace_connect_form_alter(
+  array &$form,
+  \Drupal\Core\Form\FormStateInterface $form_state,
+  $form_id,
+): void {
+  if (!in_array($form_id, [
+    'marketplace_auction_create_form',
+    'marketplace_auction_publish_form',
+  ], TRUE)) {
+    return;
+  }
+
+  // Existing scheduled auctions can still be rescheduled.
+  if ($form_state->get('rescheduling')) {
+    return;
+  }
+
+  $form['#cache']['max-age'] = 0;
+
+  try {
+    $record = \Drupal::service(
+      'marketplace_connect.account_manager'
+    )->getAccount(\Drupal::currentUser());
+
+    $ready = \Drupal::service(
+      'marketplace_connect.readiness_policy'
+    )->isReady($record);
+  }
+  catch (\Exception $exception) {
+    $ready = FALSE;
+  }
+
+  if ($ready) {
+    return;
+  }
+
+  $form['payment_readiness_notice'] = [
+    '#type' => 'container',
+    '#weight' => -100,
+    '#attributes' => [
+      'class' => ['messages', 'messages--warning'],
+    ],
+    'heading' => [
+      '#markup' => '<strong>' . t('Payment setup required') . '</strong>',
+    ],
+    'description' => [
+      '#type' => 'item',
+      '#markup' => t('Complete your payment account setup before publishing auctions. You can still save listings as drafts.'),
+    ],
+    'link' => [
+      '#type' => 'link',
+      '#title' => t('Manage payment account'),
+      '#url' => \Drupal\Core\Url::fromRoute(
+        'marketplace_connect.payments'
+      ),
+    ],
+  ];
+}

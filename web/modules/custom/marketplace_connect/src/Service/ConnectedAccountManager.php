@@ -255,6 +255,25 @@ final class ConnectedAccountManager {
     }
   }
 
+
+  /**
+   * Retrieves an existing connected account by seller profile ID.
+   *
+   * Intended for trusted server-side payment workflows.
+   * Does not create an account or depend on the current user.
+   */
+  public function getAccountForSeller(int $sellerId): ?array {
+    $this->assertEnabled();
+
+    if ($sellerId <= 0) {
+      throw new \InvalidArgumentException('Invalid seller profile ID.');
+    }
+
+    $platformId = $this->provider->getPlatformAccount()->id;
+
+    return $this->load($sellerId, $platformId);
+  }
+
   public function getAccount(
     AccountInterface $account,
   ): ?array {

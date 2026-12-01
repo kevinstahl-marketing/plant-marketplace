@@ -25,3 +25,12 @@ services:
       - '@lock'
       - '@datetime.time'
       - '@marketplace_connect.account_manager'
+
+  marketplace_connect.payment_routing_resolver:
+    class: Drupal\marketplace_connect\Service\PaymentRoutingResolver
+    arguments:
+      - '@config.factory'
+      - '@marketplace_finance.transaction_manager'
+      - '@marketplace_finance.order_payment_allocation_resolver'
+      - '@marketplace_connect.account_manager'
+      - '@marketplace_connect.readiness_policy'

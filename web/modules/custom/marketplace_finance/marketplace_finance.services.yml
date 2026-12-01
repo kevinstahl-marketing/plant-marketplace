@@ -34,3 +34,12 @@ services:
       - '@marketplace_finance.transaction_manager'
     tags:
       - { name: event_subscriber }
+
+  marketplace_finance.payment_allocation_calculator:
+    class: Drupal\marketplace_finance\Service\PaymentAllocationCalculator
+
+  marketplace_finance.order_payment_allocation_resolver:
+    class: Drupal\marketplace_finance\Service\OrderPaymentAllocationResolver
+    arguments:
+      - '@marketplace_finance.transaction_manager'
+      - '@marketplace_finance.payment_allocation_calculator'

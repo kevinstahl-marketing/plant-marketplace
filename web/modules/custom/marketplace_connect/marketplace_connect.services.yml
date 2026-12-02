@@ -34,3 +34,6 @@ services:
       - '@marketplace_finance.order_payment_allocation_resolver'
       - '@marketplace_connect.account_manager'
       - '@marketplace_connect.readiness_policy'
+
+  marketplace_connect.payment_intent_attributes_builder:
+    class: Drupal\marketplace_connect\Service\PaymentIntentAttributesBuilder

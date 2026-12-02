@@ -37,3 +37,12 @@ services:
 
   marketplace_connect.payment_intent_attributes_builder:
     class: Drupal\marketplace_connect\Service\PaymentIntentAttributesBuilder
+
+  marketplace_connect.payment_subscriber:
+    class: Drupal\marketplace_connect\EventSubscriber\MarketplacePaymentSubscriber
+    arguments:
+      - '@config.factory'
+      - '@marketplace_connect.payment_routing_resolver'
+      - '@marketplace_connect.payment_intent_attributes_builder'
+    tags:
+      - { name: event_subscriber }

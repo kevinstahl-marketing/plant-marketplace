@@ -194,3 +194,18 @@ function marketplace_connect_update_11001(): string {
 
   return 'Created marketplace Connect event storage.';
 }
+
+
+/**
+ * Adds the independent marketplace payment routing setting.
+ */
+function marketplace_connect_update_11002(): string {
+  $config = \Drupal::configFactory()
+    ->getEditable('marketplace_connect.settings');
+
+  if ($config->get('payment_routing_enabled') === NULL) {
+    $config->set('payment_routing_enabled', FALSE)->save();
+  }
+
+  return 'Added marketplace payment routing setting.';
+}

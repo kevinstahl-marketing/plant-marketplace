@@ -2,3 +2,4 @@ enabled: false
 mode: test
 country: US
 gateway_id: ''
+payment_routing_enabled: false

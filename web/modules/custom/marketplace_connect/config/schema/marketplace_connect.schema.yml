@@ -14,3 +14,7 @@ marketplace_connect.settings:
     gateway_id:
       type: string
       label: 'Platform payment gateway'
+
+    payment_routing_enabled:
+      type: boolean
+      label: 'Enable marketplace payment routing'

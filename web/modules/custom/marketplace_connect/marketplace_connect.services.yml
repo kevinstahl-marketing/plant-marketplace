@@ -46,3 +46,6 @@ services:
       - '@marketplace_connect.payment_intent_attributes_builder'
     tags:
       - { name: event_subscriber }
+
+  marketplace_connect.payment_intent_consistency_checker:
+    class: Drupal\marketplace_connect\Service\PaymentIntentConsistencyChecker

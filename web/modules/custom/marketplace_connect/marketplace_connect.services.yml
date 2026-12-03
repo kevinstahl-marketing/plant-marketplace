@@ -49,3 +49,6 @@ services:
 
   marketplace_connect.payment_intent_consistency_checker:
     class: Drupal\marketplace_connect\Service\PaymentIntentConsistencyChecker
+
+  marketplace_connect.payment_intent_lifecycle_policy:
+    class: Drupal\marketplace_connect\Service\PaymentIntentLifecyclePolicy

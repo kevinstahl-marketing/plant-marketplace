@@ -91,3 +91,4 @@ services:
       - '@database'
       - '@datetime.time'
       - '@marketplace_connect.payment_allocation_fingerprint'
+      - '@marketplace_connect.payment_intent_attributes_builder'

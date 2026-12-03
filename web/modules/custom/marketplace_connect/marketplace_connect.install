@@ -95,6 +95,11 @@ function marketplace_connect_schema(): array {
           'length' => 64,
           'not null' => TRUE,
         ],
+        'request_json' => [
+          'type' => 'text',
+          'size' => 'big',
+          'not null' => FALSE,
+        ],
         'allocation_json' => [
           'type' => 'text',
           'not null' => TRUE,
@@ -388,4 +393,23 @@ function marketplace_connect_update_11004(): string {
   }
 
   return 'Installed unique active payment attempt reservation.';
+}
+
+
+/**
+ * Adds durable Stripe payment request storage.
+ */
+function marketplace_connect_update_11005(): string {
+  $schema = \Drupal::database()->schema();
+  $table = 'marketplace_connect_payment_attempt';
+
+  if (!$schema->fieldExists($table, 'request_json')) {
+    $schema->addField($table, 'request_json', [
+      'type' => 'text',
+      'size' => 'big',
+      'not null' => FALSE,
+    ]);
+  }
+
+  return 'Installed durable Stripe payment request storage.';
 }

@@ -21,6 +21,7 @@ final class PaymentAttemptManager {
     private readonly Connection $database,
     private readonly TimeInterface $time,
     private readonly PaymentAllocationFingerprint $fingerprint,
+    private readonly PaymentIntentAttributesBuilder $builder,
   ) {}
 
   public function load(int $attemptId): ?array {
@@ -80,6 +81,21 @@ final class PaymentAttemptManager {
     $allocation = $plan->allocation;
     $now = $this->time->getCurrentTime();
 
+    $creationKey =
+      'marketplace-payment-' . bin2hex(random_bytes(24));
+
+    $request = $this->builder->build($plan);
+
+    $request['payment_method_types'] = ['card'];
+    $request['capture_method'] = 'automatic';
+    $request['confirm'] = FALSE;
+
+    $request['metadata']['order_id'] =
+      (string) $plan->orderId;
+
+    $request['metadata']['marketplace_creation_key'] =
+      $creationKey;
+
     $fields = [
       'order_id' => $plan->orderId,
       'active_order_id' => $plan->orderId,
@@ -89,8 +105,11 @@ final class PaymentAttemptManager {
       'destination_account_id' => $plan->destinationAccountId,
       'gateway_id' => $plan->gatewayId,
       'mode' => $plan->mode,
-      'creation_key' =>
-        'marketplace-payment-' . bin2hex(random_bytes(24)),
+      'creation_key' => $creationKey,
+      'request_json' => json_encode(
+        $request,
+        JSON_THROW_ON_ERROR,
+      ),
       'payment_intent_id' => NULL,
       'status' => 'preparing',
       'currency' => $allocation->currency,

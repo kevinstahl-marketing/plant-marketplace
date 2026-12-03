@@ -134,3 +134,15 @@ function marketplace_connect_form_alter(
     ],
   ];
 }
+
+/**
+ * Implements hook_commerce_checkout_pane_info_alter().
+ */
+function marketplace_connect_commerce_checkout_pane_info_alter(
+  array &$definitions,
+): void {
+  if (isset($definitions['stripe_review'])) {
+    $definitions['stripe_review']['class'] =
+      \Drupal\marketplace_connect\Plugin\Commerce\CheckoutPane\MarketplaceStripeReview::class;
+  }
+}

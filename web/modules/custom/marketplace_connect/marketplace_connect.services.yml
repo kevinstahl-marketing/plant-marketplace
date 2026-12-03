@@ -70,3 +70,8 @@ services:
       - '@marketplace_connect.stripe_client'
       - '@marketplace_connect.payment_routing_resolver'
       - '@marketplace_connect.payment_intent_lifecycle_service'
+
+  marketplace_connect.payment_scope:
+    class: Drupal\marketplace_connect\Service\MarketplacePaymentScope
+    arguments:
+      - '@config.factory'

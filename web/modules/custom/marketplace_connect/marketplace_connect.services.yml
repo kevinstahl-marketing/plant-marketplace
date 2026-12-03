@@ -92,3 +92,12 @@ services:
       - '@datetime.time'
       - '@marketplace_connect.payment_allocation_fingerprint'
       - '@marketplace_connect.payment_intent_attributes_builder'
+
+  marketplace_connect.payment_attempt_executor:
+    class: Drupal\marketplace_connect\Service\PaymentAttemptExecutor
+    arguments:
+      - '@config.factory'
+      - '@datetime.time'
+      - '@marketplace_connect.payment_attempt_manager'
+      - '@marketplace_connect.stripe_client'
+      - '@marketplace_connect.payment_intent_consistency_checker'

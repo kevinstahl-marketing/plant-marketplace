@@ -138,4 +138,82 @@ final class PaymentAttemptManager {
     return ['id' => (int) $id] + $fields;
   }
 
+
+  /**
+   * Records a remotely verified payment identity.
+   *
+   * Caller must verify Stripe identity and financial instructions first.
+   * This operation does not authorize payment confirmation.
+   */
+  public function bindVerifiedIntent(
+    int $attemptId,
+    string $intentId,
+  ): array {
+    if ($attemptId <= 0 ||
+        !preg_match('/^pi_[a-zA-Z0-9]+$/D', $intentId)) {
+      throw new \DomainException('Invalid payment identity.');
+    }
+
+    $attempt = $this->load($attemptId);
+
+    if (
+      !$attempt ||
+      $attempt['mode'] !== 'test' ||
+      (int) $attempt['order_id'] <= 0 ||
+      (int) $attempt['active_order_id'] !==
+        (int) $attempt['order_id']
+    ) {
+      throw new \DomainException(
+        'Invalid payment reservation.'
+      );
+    }
+
+    // Repeated binding of the same payment is harmless.
+    if (
+      $attempt['status'] === 'active' &&
+      $attempt['payment_intent_id'] === $intentId
+    ) {
+      return $attempt;
+    }
+
+    if (
+      $attempt['status'] !== 'preparing' ||
+      $attempt['payment_intent_id'] !== NULL
+    ) {
+      throw new \DomainException(
+        'Payment reservation cannot be bound.'
+      );
+    }
+
+    $updated = $this->database
+      ->update(self::TABLE)
+      ->fields([
+        'payment_intent_id' => $intentId,
+        'status' => 'active',
+        'changed' => $this->time->getCurrentTime(),
+      ])
+      ->condition('id', $attemptId)
+      ->condition('mode', 'test')
+      ->condition('status', 'preparing')
+      ->condition('active_order_id', $attempt['order_id'])
+      ->isNull('payment_intent_id')
+      ->execute();
+
+    $stored = $this->load($attemptId);
+
+    if (
+      !$stored ||
+      $stored['status'] !== 'active' ||
+      $stored['payment_intent_id'] !== $intentId ||
+      (int) $stored['active_order_id'] !==
+        (int) $stored['order_id']
+    ) {
+      throw new \RuntimeException(
+        'Payment binding could not be verified.'
+      );
+    }
+
+    return $stored;
+  }
+
 }

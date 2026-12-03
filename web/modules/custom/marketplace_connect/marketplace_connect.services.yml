@@ -75,3 +75,12 @@ services:
     class: Drupal\marketplace_connect\Service\MarketplacePaymentScope
     arguments:
       - '@config.factory'
+
+  marketplace_connect.payment_allocation_fingerprint:
+    class: Drupal\marketplace_connect\Service\PaymentAllocationFingerprint
+
+  marketplace_connect.order_financial_guard:
+    class: Drupal\marketplace_connect\Service\MarketplaceOrderFinancialGuard
+    arguments:
+      - '@marketplace_finance.order_payment_allocation_resolver'
+      - '@marketplace_connect.payment_allocation_fingerprint'

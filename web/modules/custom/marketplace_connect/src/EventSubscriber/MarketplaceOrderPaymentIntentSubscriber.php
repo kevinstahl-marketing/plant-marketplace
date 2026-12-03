@@ -4,14 +4,54 @@ declare(strict_types=1);
 
 namespace Drupal\marketplace_connect\EventSubscriber;
 
+use Drupal\commerce_order\Entity\OrderInterface;
+use Drupal\commerce_order\Event\OrderEvent;
 use Drupal\commerce_stripe\EventSubscriber\OrderPaymentIntentSubscriber;
 
 /**
- * Extension point for marketplace-specific payment lifecycle management.
- *
- * Inherits standard Commerce Stripe behavior until marketplace
- * lifecycle safeguards are implemented.
+ * Protects marketplace-managed payment instructions during order saves.
  */
 final class MarketplaceOrderPaymentIntentSubscriber extends OrderPaymentIntentSubscriber {
+
+  public function onOrderPreSave(OrderEvent $event): void {
+    $scope = \Drupal::service(
+      'marketplace_connect.payment_scope'
+    );
+
+    $order = $event->getOrder();
+    $original = $order->getOriginal();
+
+    // Check persisted ownership before trusting the modified order.
+    if (
+      $original instanceof OrderInterface &&
+      $scope->isManaged($original)
+    ) {
+      \Drupal::service(
+        'marketplace_connect.order_financial_guard'
+      )->assertUnchanged($original, $order);
+
+      return;
+    }
+
+    if ($scope->requiresProtection($order)) {
+      return;
+    }
+
+    parent::onOrderPreSave($event);
+  }
+
+  public function onOrderUpdate(OrderEvent $event): void {
+    $scope = \Drupal::service(
+      'marketplace_connect.payment_scope'
+    );
+
+    $order = $event->getOrder();
+
+    if ($scope->requiresProtection($order)) {
+      return;
+    }
+
+    parent::onOrderUpdate($event);
+  }
 
 }

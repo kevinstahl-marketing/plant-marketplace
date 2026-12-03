@@ -21,6 +21,25 @@ final class MarketplaceOrderPaymentIntentSubscriber extends OrderPaymentIntentSu
     $order = $event->getOrder();
     $original = $order->getOriginal();
 
+    if (
+      $original instanceof OrderInterface &&
+      $order->bundle() === 'auction_order'
+    ) {
+      $attempt = \Drupal::service(
+        'marketplace_connect.payment_attempt_manager'
+      )->loadOutstanding((int) $order->id());
+
+      if ($attempt) {
+        \Drupal::service(
+          'marketplace_connect.order_financial_guard'
+        )->assertReservationUnchanged(
+          $original,
+          $order,
+          $attempt,
+        );
+      }
+    }
+
     // Check persisted ownership before trusting the modified order.
     if (
       $original instanceof OrderInterface &&
@@ -46,6 +65,15 @@ final class MarketplaceOrderPaymentIntentSubscriber extends OrderPaymentIntentSu
     );
 
     $order = $event->getOrder();
+
+    if (
+      $order->bundle() === 'auction_order' &&
+      \Drupal::service(
+        'marketplace_connect.payment_attempt_manager'
+      )->loadOutstanding((int) $order->id())
+    ) {
+      return;
+    }
 
     if ($scope->requiresProtection($order)) {
       return;

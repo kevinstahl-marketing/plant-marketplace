@@ -93,4 +93,81 @@ final class MarketplaceOrderFinancialGuard {
     }
   }
 
+
+  /**
+   * Protects financial terms from the moment payment is reserved.
+   */
+  public function assertReservationUnchanged(
+    OrderInterface $original,
+    OrderInterface $current,
+    array $attempt,
+  ): void {
+    if (
+      $original->id() !== $current->id() ||
+      $current->bundle() !== 'auction_order' ||
+      (int) $current->id() !== (int) $attempt['order_id'] ||
+      (int) $attempt['active_order_id'] !==
+        (int) $attempt['order_id'] ||
+      !in_array($attempt['status'], [
+        'preparing',
+        'active',
+      ], TRUE)
+    ) {
+      throw new \DomainException(
+        'Invalid protected payment reservation.'
+      );
+    }
+
+    if (
+      $current->get('payment_gateway')->target_id !==
+        $attempt['gateway_id']
+    ) {
+      throw new \DomainException(
+        'Reserved payment gateway cannot change.'
+      );
+    }
+
+    if (
+      $original->getCustomerId() !==
+        $current->getCustomerId()
+    ) {
+      throw new \DomainException(
+        'Reserved payment customer cannot change.'
+      );
+    }
+
+    if (
+      $original->getState()->getId() !==
+        $current->getState()->getId()
+    ) {
+      throw new \DomainException(
+        'Reserved order state cannot change.'
+      );
+    }
+
+    foreach ([
+      'stripe_intent',
+      MarketplacePaymentScope::MANAGED_KEY,
+      self::FINGERPRINT_KEY,
+    ] as $key) {
+      if (
+        $original->getData($key) !==
+          $current->getData($key)
+      ) {
+        throw new \DomainException(
+          'Reserved payment identity cannot change.'
+        );
+      }
+    }
+
+    if (!hash_equals(
+      $attempt['fingerprint'],
+      $this->calculateFingerprint($current),
+    )) {
+      throw new \DomainException(
+        'Reserved financial terms cannot change.'
+      );
+    }
+  }
+
 }

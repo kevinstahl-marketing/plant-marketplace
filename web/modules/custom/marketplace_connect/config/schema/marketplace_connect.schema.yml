@@ -18,3 +18,7 @@ marketplace_connect.settings:
     payment_routing_enabled:
       type: boolean
       label: 'Enable marketplace payment routing'
+
+commerce_payment.commerce_payment_gateway.plugin.marketplace_stripe:
+  type: commerce_payment.commerce_payment_gateway.plugin.stripe_payment_element
+  label: 'Marketplace Stripe gateway configuration'

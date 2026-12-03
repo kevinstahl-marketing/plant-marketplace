@@ -40,6 +40,12 @@ final class MarketplacePaymentCoordinator {
    * Does not expose client secrets or authorize buyer confirmation.
    */
   public function createPayment(int $orderId): array {
+    if (\Drupal::database()->inTransaction()) {
+      throw new \DomainException(
+        'Remote payment creation requires a durable reservation.'
+      );
+    }
+
     return $this->coordinate($orderId, TRUE);
   }
 

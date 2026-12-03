@@ -116,6 +116,24 @@ try {
 
   echo "PASS: Payment identity persisted in database.\n";
 
+  $storage->resetCache([3]);
+  $attached = $storage->loadUnchanged(3);
+
+  if (
+    !$attached ||
+    $attached->getData('stripe_intent') !== $intentId ||
+    $attached->getData('marketplace_payment_managed') !== TRUE ||
+    $attached->getData('marketplace_payment_fingerprint') !==
+      $attempt['fingerprint']
+  ) {
+    throw new \RuntimeException(
+      'Automatic Commerce attachment failed.'
+    );
+  }
+
+  echo "PASS: Commerce order automatically attached and protected.\n";
+
+
   $rejected = FALSE;
 
   try {
@@ -168,15 +186,36 @@ finally {
       throw new \RuntimeException('Unsafe cleanup identity.');
     }
 
-    if ($remote->status === 'requires_payment_method') {
-      $remote = $client->paymentIntents->cancel($intentId, []);
-    }
+    $resolved = \Drupal::service(
+      'marketplace_connect.payment_intent_cancellation_service'
+    )->cancelAndRelease(3, $intentId);
 
-    if ($remote->status !== 'canceled') {
+    if (
+      $resolved['status'] !== 'canceled' ||
+      $resolved['active_order_id'] !== NULL ||
+      $resolved['payment_intent_id'] !== $intentId
+    ) {
       throw new \RuntimeException(
-        'Remote cancellation not verified. Reservation retained.'
+        'Cancellation resolution failed.'
       );
     }
+
+    $remote = $client->paymentIntents->retrieve($intentId);
+
+    if ($remote->status !== 'canceled' ||
+        $remote->livemode !== FALSE) {
+      throw new \RuntimeException(
+        'Remote cancellation not verified.'
+      );
+    }
+
+    if ($manager->loadOutstanding(3)) {
+      throw new \RuntimeException(
+        'Order reservation remains occupied.'
+      );
+    }
+
+    echo "PASS: Local cancellation and reservation release verified.\n";
 
     echo "PASS: Remote test payment canceled.\n";
   }
@@ -187,6 +226,8 @@ finally {
   if (
     !$restored ||
     $restored->getData('stripe_intent') !== NULL ||
+    $restored->getData('marketplace_payment_managed') !== NULL ||
+    $restored->getData('marketplace_payment_fingerprint') !== NULL ||
     $restored->getState()->getId() !== 'draft'
   ) {
     throw new \RuntimeException(
@@ -208,4 +249,4 @@ finally {
   echo "PASS: Test fixture restored.\n";
 }
 
-echo "\nAll 8 coordinator execution checks passed.\n";
+echo "\nAll 10 coordinator execution checks passed.\n";

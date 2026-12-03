@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\marketplace_connect\Service;
 
+use Drupal\commerce_order\Entity\OrderInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Lock\LockBackendInterface;
@@ -122,7 +123,7 @@ final class MarketplacePaymentCoordinator {
           }
 
           return $execute
-            ? $this->executeAndBind($existing)
+            ? $this->executeAndBind($order, $existing)
             : $existing;
         }
 
@@ -151,7 +152,7 @@ final class MarketplacePaymentCoordinator {
       $attempt = $this->attempts->reserve($plan);
 
       return $execute
-        ? $this->executeAndBind($attempt)
+        ? $this->executeAndBind($order, $attempt)
         : $attempt;
     }
     finally {
@@ -169,7 +170,10 @@ final class MarketplacePaymentCoordinator {
   /**
    * Executes and binds a reservation while order locks remain held.
    */
-  private function executeAndBind(array $attempt): array {
+  private function executeAndBind(
+    OrderInterface $order,
+    array $attempt,
+  ): array {
     $attemptId = (int) $attempt['id'];
 
     $result = $this->executor->execute($attemptId);
@@ -183,10 +187,50 @@ final class MarketplacePaymentCoordinator {
       );
     }
 
-    return $this->attempts->bindVerifiedIntent(
+    $bound = $this->attempts->bindVerifiedIntent(
       $attemptId,
       $result['intent_id'],
     );
+
+    $this->attachPayment($order, $bound);
+
+    return $bound;
+  }
+
+  /**
+   * Persists the verified payment identity on the Commerce order.
+   */
+  private function attachPayment(
+    OrderInterface $order,
+    array $attempt,
+  ): void {
+    if (
+      $attempt['status'] !== 'active' ||
+      (int) $attempt['order_id'] !== (int) $order->id() ||
+      !is_string($attempt['payment_intent_id']) ||
+      !str_starts_with($attempt['payment_intent_id'], 'pi_')
+    ) {
+      throw new \DomainException(
+        'Invalid payment attachment reservation.'
+      );
+    }
+
+    $order->setData(
+      'stripe_intent',
+      $attempt['payment_intent_id'],
+    );
+
+    $order->setData(
+      MarketplacePaymentScope::MANAGED_KEY,
+      TRUE,
+    );
+
+    $order->setData(
+      MarketplaceOrderFinancialGuard::FINGERPRINT_KEY,
+      $attempt['fingerprint'],
+    );
+
+    $order->save();
   }
 
   /**

@@ -208,4 +208,86 @@ final class MarketplaceOrderFinancialGuard {
     }
   }
 
+
+  /**
+   * Validates detachment of a recorded canceled payment.
+   */
+  public function assertCanceledDetachment(
+    OrderInterface $original,
+    OrderInterface $current,
+    array $attempt,
+  ): void {
+    if (
+      $attempt['status'] !== 'canceled' ||
+      $attempt['mode'] !== 'test' ||
+      empty($attempt['resolved']) ||
+      $original->id() !== $current->id() ||
+      $original->bundle() !== 'auction_order' ||
+      $current->bundle() !== 'auction_order' ||
+      (int) $current->id() !== (int) $attempt['order_id'] ||
+      (int) $attempt['active_order_id'] !==
+        (int) $attempt['order_id'] ||
+      $original->getState()->getId() !== 'draft' ||
+      $current->getState()->getId() !== 'draft'
+    ) {
+      throw new \DomainException(
+        'Invalid canceled payment detachment.'
+      );
+    }
+
+    if (
+      $original->get('payment_gateway')->target_id !==
+        $attempt['gateway_id'] ||
+      $current->get('payment_gateway')->target_id !==
+        $attempt['gateway_id'] ||
+      $original->getCustomerId() !==
+        $current->getCustomerId()
+    ) {
+      throw new \DomainException(
+        'Canceled payment order identity changed.'
+      );
+    }
+
+    if (
+      $original->getData('stripe_intent') !==
+        $attempt['payment_intent_id'] ||
+      $original->getData(
+        MarketplacePaymentScope::MANAGED_KEY
+      ) !== TRUE ||
+      $original->getData(self::FINGERPRINT_KEY) !==
+        $attempt['fingerprint']
+    ) {
+      throw new \DomainException(
+        'Canceled payment attachment does not match.'
+      );
+    }
+
+    foreach ([
+      'stripe_intent',
+      MarketplacePaymentScope::MANAGED_KEY,
+      self::FINGERPRINT_KEY,
+    ] as $key) {
+      if ($current->getData($key) !== NULL) {
+        throw new \DomainException(
+          'Canceled payment attachment must be fully cleared.'
+        );
+      }
+    }
+
+    if (
+      !hash_equals(
+        $attempt['fingerprint'],
+        $this->calculateFingerprint($original),
+      ) ||
+      !hash_equals(
+        $attempt['fingerprint'],
+        $this->calculateFingerprint($current),
+      )
+    ) {
+      throw new \DomainException(
+        'Financial terms cannot change during detachment.'
+      );
+    }
+  }
+
 }

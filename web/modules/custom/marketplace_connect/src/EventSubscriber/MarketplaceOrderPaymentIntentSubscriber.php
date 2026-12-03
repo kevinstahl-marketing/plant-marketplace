@@ -29,6 +29,18 @@ final class MarketplaceOrderPaymentIntentSubscriber extends OrderPaymentIntentSu
         'marketplace_connect.payment_attempt_manager'
       )->loadOutstanding((int) $order->id());
 
+      if ($attempt && $attempt['status'] === 'canceled') {
+        \Drupal::service(
+          'marketplace_connect.order_financial_guard'
+        )->assertCanceledDetachment(
+          $original,
+          $order,
+          $attempt,
+        );
+
+        return;
+      }
+
       if ($attempt) {
         \Drupal::service(
           'marketplace_connect.order_financial_guard'

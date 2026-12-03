@@ -23,12 +23,32 @@ final class MarketplacePaymentCoordinator {
     private readonly PaymentRoutingResolver $resolver,
     private readonly PaymentAttemptManager $attempts,
     private readonly PaymentAllocationFingerprint $fingerprint,
+    private readonly PaymentAttemptExecutor $executor,
   ) {}
 
   /**
    * Retrieves or reserves a payment attempt for the latest order.
    */
   public function prepare(int $orderId): array {
+    return $this->coordinate($orderId, FALSE);
+  }
+
+  /**
+   * Creates and binds an unconfirmed marketplace payment.
+   *
+   * Does not expose client secrets or authorize buyer confirmation.
+   */
+  public function createPayment(int $orderId): array {
+    return $this->coordinate($orderId, TRUE);
+  }
+
+  /**
+   * Coordinates preparation and optional execution under shared locks.
+   */
+  private function coordinate(
+    int $orderId,
+    bool $execute,
+  ): array {
     $config = $this->configFactory
       ->get('marketplace_connect.settings');
 
@@ -101,7 +121,9 @@ final class MarketplacePaymentCoordinator {
             );
           }
 
-          return $existing;
+          return $execute
+            ? $this->executeAndBind($existing)
+            : $existing;
         }
 
         if ($existing['status'] === 'active') {
@@ -126,7 +148,11 @@ final class MarketplacePaymentCoordinator {
         );
       }
 
-      return $this->attempts->reserve($plan);
+      $attempt = $this->attempts->reserve($plan);
+
+      return $execute
+        ? $this->executeAndBind($attempt)
+        : $attempt;
     }
     finally {
       try {
@@ -138,6 +164,29 @@ final class MarketplacePaymentCoordinator {
         $this->lock->release($lockName);
       }
     }
+  }
+
+  /**
+   * Executes and binds a reservation while order locks remain held.
+   */
+  private function executeAndBind(array $attempt): array {
+    $attemptId = (int) $attempt['id'];
+
+    $result = $this->executor->execute($attemptId);
+
+    if (
+      (int) $result['attempt_id'] !== $attemptId ||
+      $result['status'] !== 'requires_payment_method'
+    ) {
+      throw new \RuntimeException(
+        'Unexpected payment execution result.'
+      );
+    }
+
+    return $this->attempts->bindVerifiedIntent(
+      $attemptId,
+      $result['intent_id'],
+    );
   }
 
   /**

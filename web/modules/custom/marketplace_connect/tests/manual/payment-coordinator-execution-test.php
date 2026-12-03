@@ -1,0 +1,211 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Tests coordinated Stripe payment creation and binding.
+ *
+ * Development fixture only. Never confirms payments.
+ */
+
+$config = \Drupal::config('marketplace_connect.settings');
+
+if (
+  !$config->get('enabled') ||
+  $config->get('mode') !== 'test' ||
+  $config->get('payment_routing_enabled')
+) {
+  throw new \RuntimeException('Unsafe configuration.');
+}
+
+$db = \Drupal::database();
+$table = 'marketplace_connect_payment_attempt';
+
+$storage = \Drupal::entityTypeManager()
+  ->getStorage('commerce_order');
+
+$order = $storage->loadUnchanged(3);
+
+if (
+  !$order ||
+  $order->getState()->getId() !== 'draft' ||
+  $order->getData('stripe_intent') !== NULL ||
+  !$order->get('payment_gateway')->isEmpty() ||
+  (string) $order->getBalance() !== '55 USD'
+) {
+  throw new \RuntimeException('Invalid order fixture.');
+}
+
+if ((int) $db->select($table, 'p')
+  ->countQuery()
+  ->execute()
+  ->fetchField() !== 0) {
+  throw new \RuntimeException('Attempt table is not empty.');
+}
+
+$manager = \Drupal::service(
+  'marketplace_connect.payment_attempt_manager'
+);
+
+$coordinator = \Drupal::service(
+  'marketplace_connect.payment_coordinator'
+);
+
+$client = \Drupal::service(
+  'marketplace_connect.stripe_client'
+)->getClient();
+
+$settings = $config->getRawData();
+$override = $settings;
+$override['payment_routing_enabled'] = TRUE;
+
+try {
+  $order->set('payment_gateway', 'stripe_test');
+  $order->save();
+
+  $config->setModuleOverride($override);
+
+  $attempt = $coordinator->createPayment(3);
+
+  if (
+    $attempt['status'] !== 'active' ||
+    !str_starts_with($attempt['payment_intent_id'], 'pi_') ||
+    (int) $attempt['active_order_id'] !== 3
+  ) {
+    throw new \RuntimeException('Invalid active attempt.');
+  }
+
+  echo "PASS: Coordinator created and bound payment.\n";
+
+  $intentId = $attempt['payment_intent_id'];
+
+  echo "Stripe intent: {$intentId}\n";
+
+  $remote = $client->paymentIntents->retrieve($intentId);
+
+  if (
+    $remote->livemode !== FALSE ||
+    $remote->status !== 'requires_payment_method' ||
+    $remote->amount !== 5500 ||
+    $remote->currency !== 'usd'
+  ) {
+    throw new \RuntimeException('Unexpected remote payment.');
+  }
+
+  echo "PASS: Correct unconfirmed test payment verified.\n";
+
+  if (
+    $remote->transfer_data->amount !== 4950 ||
+    $remote->transfer_data->destination !==
+      $attempt['destination_account_id']
+  ) {
+    throw new \RuntimeException('Incorrect seller routing.');
+  }
+
+  echo "PASS: Seller transfer instructions verified.\n";
+
+  $stored = $manager->loadOutstanding(3);
+
+  if (
+    !$stored ||
+    (int) $stored['id'] !== (int) $attempt['id'] ||
+    $stored['payment_intent_id'] !== $intentId
+  ) {
+    throw new \RuntimeException('Durable binding missing.');
+  }
+
+  echo "PASS: Payment identity persisted in database.\n";
+
+  $rejected = FALSE;
+
+  try {
+    $coordinator->createPayment(3);
+  }
+  catch (\DomainException $e) {
+    if ($e->getMessage() !==
+        'Active payment requires lifecycle inspection.') {
+      throw $e;
+    }
+
+    $rejected = TRUE;
+  }
+
+  if (!$rejected) {
+    throw new \RuntimeException('Duplicate creation permitted.');
+  }
+
+  echo "PASS: Second payment creation blocked.\n";
+
+  if (!\Drupal::service('lock')->lockMayBeAvailable(
+    'marketplace_connect.payment_order.3'
+  )) {
+    throw new \RuntimeException('Marketplace lock leaked.');
+  }
+
+  echo "PASS: Marketplace lock released.\n";
+}
+finally {
+  $config->setModuleOverride($settings);
+
+  $stored = $manager->loadOutstanding(3);
+
+  if ($stored) {
+    if (!$stored['payment_intent_id']) {
+      throw new \RuntimeException(
+        'Remote identity uncertain. Reservation retained for recovery.'
+      );
+    }
+
+    $intentId = $stored['payment_intent_id'];
+
+    $remote = $client->paymentIntents->retrieve($intentId);
+
+    if (
+      $remote->livemode !== FALSE ||
+      $remote->metadata->marketplace_creation_key !==
+        $stored['creation_key']
+    ) {
+      throw new \RuntimeException('Unsafe cleanup identity.');
+    }
+
+    if ($remote->status === 'requires_payment_method') {
+      $remote = $client->paymentIntents->cancel($intentId, []);
+    }
+
+    if ($remote->status !== 'canceled') {
+      throw new \RuntimeException(
+        'Remote cancellation not verified. Reservation retained.'
+      );
+    }
+
+    echo "PASS: Remote test payment canceled.\n";
+  }
+
+  $storage->resetCache([3]);
+  $restored = $storage->loadUnchanged(3);
+
+  if (
+    !$restored ||
+    $restored->getData('stripe_intent') !== NULL ||
+    $restored->getState()->getId() !== 'draft'
+  ) {
+    throw new \RuntimeException(
+      'Order changed unexpectedly. Manual recovery required.'
+    );
+  }
+
+  $restored->set('payment_gateway', NULL);
+  $restored->save();
+
+  if ($stored) {
+    // Development fixture cleanup only.
+    $db->delete($table)
+      ->condition('id', $stored['id'])
+      ->condition('creation_key', $stored['creation_key'])
+      ->execute();
+  }
+
+  echo "PASS: Test fixture restored.\n";
+}
+
+echo "\nAll 8 coordinator execution checks passed.\n";

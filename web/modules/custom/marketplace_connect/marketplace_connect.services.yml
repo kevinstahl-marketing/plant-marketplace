@@ -115,3 +115,6 @@ services:
       - '@marketplace_connect.payment_allocation_fingerprint'
       - '@marketplace_connect.payment_attempt_executor'
       - '@marketplace_connect.payment_intent_lifecycle_service'
+
+  marketplace_connect.payment_completion:
+    class: Drupal\marketplace_connect\Service\MarketplacePaymentCompletion

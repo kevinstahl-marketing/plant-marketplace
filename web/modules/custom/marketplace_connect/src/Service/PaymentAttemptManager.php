@@ -394,4 +394,74 @@ final class PaymentAttemptManager {
     return $stored;
   }
 
+
+  /**
+   * Records a verified successful marketplace payment.
+   *
+   * Caller must hold the order lock and verify the remote payment
+   * and corresponding completed Commerce payment.
+   */
+  public function recordVerifiedSettlement(
+    int $attemptId,
+    string $intentId,
+  ): array {
+    $attempt = $this->load($attemptId);
+
+    if (
+      !$attempt ||
+      $attempt['mode'] !== 'test' ||
+      $attempt['payment_intent_id'] !== $intentId ||
+      !preg_match('/^pi_[a-zA-Z0-9]+$/D', $intentId) ||
+      (int) $attempt['order_id'] <= 0 ||
+      (int) $attempt['active_order_id'] !==
+        (int) $attempt['order_id']
+    ) {
+      throw new \DomainException(
+        'Invalid settlement reservation.'
+      );
+    }
+
+    if ($attempt['status'] === 'settled') {
+      return $attempt;
+    }
+
+    if ($attempt['status'] !== 'active') {
+      throw new \DomainException(
+        'Payment reservation cannot be settled.'
+      );
+    }
+
+    $now = $this->time->getCurrentTime();
+
+    $this->database
+      ->update(self::TABLE)
+      ->fields([
+        'status' => 'settled',
+        'changed' => $now,
+        'resolved' => $now,
+      ])
+      ->condition('id', $attemptId)
+      ->condition('status', 'active')
+      ->condition('mode', 'test')
+      ->condition('payment_intent_id', $intentId)
+      ->condition('active_order_id', $attempt['order_id'])
+      ->execute();
+
+    $stored = $this->load($attemptId);
+
+    if (
+      !$stored ||
+      $stored['status'] !== 'settled' ||
+      $stored['payment_intent_id'] !== $intentId ||
+      (int) $stored['active_order_id'] !==
+        (int) $attempt['order_id']
+    ) {
+      throw new \RuntimeException(
+        'Payment settlement could not be verified.'
+      );
+    }
+
+    return $stored;
+  }
+
 }

@@ -145,6 +145,33 @@ try {
 
   echo "PASS: Commerce order attachment verified.\n";
 
+  $completion = \Drupal::service(
+    'marketplace_connect.payment_completion'
+  );
+
+  $rejected = FALSE;
+
+  try {
+    $completion->complete(3, $intent->id);
+  }
+  catch (\DomainException $e) {
+    if ($e->getMessage() !==
+      'Payment has not been successfully completed.') {
+      throw $e;
+    }
+
+    $rejected = TRUE;
+  }
+
+  if (!$rejected) {
+    throw new \RuntimeException(
+      'Unconfirmed payment accepted.'
+    );
+  }
+
+  echo "PASS: Unconfirmed payment cannot mark order paid.\n";
+
+
   $reused = $plugin->createIntent($saved);
 
   if ($reused->id !== $intent->id) {

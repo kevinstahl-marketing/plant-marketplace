@@ -1,0 +1,235 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\marketplace_connect\Service;
+
+use Drupal\commerce_order\Entity\OrderInterface;
+use Drupal\commerce_payment\Entity\PaymentInterface;
+
+/**
+ * Records independently verified marketplace payments in Commerce.
+ */
+final class MarketplacePaymentCompletion {
+
+  public function complete(
+    int $orderId,
+    string $intentId,
+  ): PaymentInterface {
+    $settings = \Drupal::config(
+      'marketplace_connect.settings'
+    );
+
+    if (
+      !$settings->get('enabled') ||
+      $settings->get('mode') !== 'test' ||
+      $orderId <= 0 ||
+      !preg_match('/^pi_[a-zA-Z0-9]+$/D', $intentId)
+    ) {
+      throw new \DomainException(
+        'Invalid marketplace completion request.'
+      );
+    }
+
+    $database = \Drupal::database();
+
+    if ($database->inTransaction()) {
+      throw new \DomainException(
+        'Payment completion requires an independent transaction.'
+      );
+    }
+
+    $lock = \Drupal::service('lock');
+
+    $lockName =
+      'marketplace_connect.payment_order.' . $orderId;
+
+    if (!$lock->acquire($lockName, 300.0)) {
+      throw new \RuntimeException(
+        'Another marketplace payment operation is underway.'
+      );
+    }
+
+    $entityManager = \Drupal::entityTypeManager();
+
+    $orders = $entityManager->getStorage('commerce_order');
+
+    $payments = $entityManager->getStorage(
+      'commerce_payment'
+    );
+
+    $orderLocked = FALSE;
+
+    try {
+      $order = $orders->loadForUpdate($orderId);
+      $orderLocked = TRUE;
+
+      if (!$order instanceof OrderInterface) {
+        throw new \DomainException('Order not found.');
+      }
+
+      $manager = \Drupal::service(
+        'marketplace_connect.payment_attempt_manager'
+      );
+
+      $attempt = $manager->loadOutstanding($orderId);
+
+      if (
+        !$attempt ||
+        $attempt['payment_intent_id'] !== $intentId ||
+        $attempt['gateway_id'] !==
+          $settings->get('gateway_id') ||
+        !in_array($attempt['status'], [
+          'active',
+          'settled',
+        ], TRUE)
+      ) {
+        throw new \DomainException(
+          'Matching payment reservation not found.'
+        );
+      }
+
+      $gateway = $order->get('payment_gateway')->entity;
+
+      if (
+        !$gateway ||
+        $gateway->getPluginId() !== 'marketplace_stripe' ||
+        $gateway->getPlugin()->getMode() !== 'test'
+      ) {
+        throw new \DomainException(
+          'Invalid marketplace payment gateway.'
+        );
+      }
+
+      $intent = \Drupal::service(
+        'marketplace_connect.payment_intent_lifecycle_service'
+      )->verifySuccessfulPayment($order, $attempt);
+
+      $client = \Drupal::service(
+        'marketplace_connect.stripe_client'
+      )->getClient();
+
+      $charge = $client->charges->retrieve(
+        (string) $intent->latest_charge,
+      );
+
+      if (
+        $charge->livemode !== FALSE ||
+        $charge->payment_intent !== $intentId ||
+        $charge->paid !== TRUE ||
+        $charge->captured !== TRUE ||
+        $charge->amount !== (int) $attempt['buyer_total'] ||
+        $charge->amount_refunded !== 0 ||
+        $charge->currency !==
+          strtolower($attempt['currency']) ||
+        $charge->disputed !== FALSE
+      ) {
+        throw new \DomainException(
+          'Stripe charge cannot be accepted as settled.'
+        );
+      }
+
+      $amount = $order->getTotalPrice();
+
+      $existing = $payments->loadByProperties([
+        'remote_id' => $intentId,
+      ]);
+
+      $orderPayments = $payments->loadMultipleByOrder(
+        $order,
+      );
+
+      if (count($existing) > 1) {
+        throw new \DomainException(
+          'Duplicate Commerce payment records detected.'
+        );
+      }
+
+      $payment = $existing ? reset($existing) : NULL;
+
+      if ($payment) {
+        if (
+          count($orderPayments) !== 1 ||
+          (int) $payment->getOrderId() !== $orderId ||
+          $payment->getPaymentGateway()->id() !==
+            $attempt['gateway_id'] ||
+          $payment->getPaymentGatewayMode() !== 'test' ||
+          $payment->getState()->getId() !== 'completed' ||
+          !$payment->getAmount()->equals($amount) ||
+          !$payment->getRefundedAmount()->isZero()
+        ) {
+          throw new \DomainException(
+            'Existing Commerce payment is inconsistent.'
+          );
+        }
+      }
+      elseif (
+        $orderPayments ||
+        $attempt['status'] !== 'active' ||
+        $order->getState()->getId() !== 'draft' ||
+        !$order->getBalance()->equals($amount)
+      ) {
+        throw new \DomainException(
+          'Order cannot accept a new completed payment.'
+        );
+      }
+
+      $transaction = $database->startTransaction();
+
+      try {
+        if (!$payment) {
+          $payment = $payments->create([
+            'state' => 'completed',
+            'amount' => $amount,
+            'payment_gateway' => $attempt['gateway_id'],
+            'payment_gateway_mode' => 'test',
+            'order_id' => $orderId,
+            'remote_id' => $intentId,
+            'remote_state' => 'succeeded',
+          ]);
+
+          $payment->save();
+        }
+
+        $manager->recordVerifiedSettlement(
+          (int) $attempt['id'],
+          $intentId,
+        );
+
+        // Reuse Commerce's native paid-balance calculation.
+        \Drupal::service(
+          'commerce_payment.order_updater'
+        )->updateOrder($order, TRUE);
+
+        if (!$order->getBalance()->isZero()) {
+          throw new \RuntimeException(
+            'Order balance remains unpaid.'
+          );
+        }
+
+        unset($transaction);
+
+        return $payment;
+      }
+      catch (\Throwable $e) {
+        $transaction->rollBack();
+
+        $orders->resetCache([$orderId]);
+        $payments->resetCache();
+
+        throw $e;
+      }
+    }
+    finally {
+      try {
+        if ($orderLocked) {
+          $orders->releaseLock($orderId);
+        }
+      }
+      finally {
+        $lock->release($lockName);
+      }
+    }
+  }
+
+}

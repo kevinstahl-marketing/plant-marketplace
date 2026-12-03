@@ -44,7 +44,7 @@ final class PaymentSubscriber implements EventSubscriberInterface {
 
     if (!$gateway || !in_array(
       $gateway->getPlugin()->getPluginId(),
-      ['stripe', 'stripe_payment_element'],
+      ['stripe', 'stripe_payment_element', 'marketplace_stripe'],
       TRUE,
     )) {
       return;

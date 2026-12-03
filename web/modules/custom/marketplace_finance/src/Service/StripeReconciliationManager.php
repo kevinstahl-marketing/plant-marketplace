@@ -93,6 +93,7 @@ final class StripeReconciliationManager {
     if (!in_array($plugin->getPluginId(), [
       'stripe',
       'stripe_payment_element',
+      'marketplace_stripe',
     ], TRUE)) {
       throw new \DomainException('Unsupported payment gateway.');
     }

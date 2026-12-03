@@ -41,6 +41,28 @@ final class MarketplaceOrderPaymentIntentSubscriber extends OrderPaymentIntentSu
         return;
       }
 
+      if ($attempt && $attempt['status'] === 'settled') {
+        \Drupal::service(
+          'marketplace_connect.order_financial_guard'
+        )->assertUnchanged($original, $order);
+
+        if (
+          $order->getData('stripe_intent') !==
+            $attempt['payment_intent_id'] ||
+          $order->getData(
+            'marketplace_payment_fingerprint'
+          ) !== $attempt['fingerprint'] ||
+          $order->get('payment_gateway')->target_id !==
+            $attempt['gateway_id']
+        ) {
+          throw new \DomainException(
+            'Settled payment identity mismatch.'
+          );
+        }
+
+        return;
+      }
+
       if ($attempt) {
         \Drupal::service(
           'marketplace_connect.order_financial_guard'
@@ -49,6 +71,14 @@ final class MarketplaceOrderPaymentIntentSubscriber extends OrderPaymentIntentSu
           $order,
           $attempt,
         );
+
+        if ($scope->isManaged($original)) {
+          \Drupal::service(
+            'marketplace_connect.order_financial_guard'
+          )->assertUnchanged($original, $order);
+        }
+
+        return;
       }
     }
 

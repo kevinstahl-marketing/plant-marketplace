@@ -122,4 +122,118 @@ final class PaymentIntentLifecycleService {
     ];
   }
 
+
+  /**
+   * Verifies a successful payment against its durable reservation.
+   *
+   * Does not create payments or modify local or remote records.
+   */
+  public function verifySuccessfulPayment(
+    OrderInterface $order,
+    array $attempt,
+  ): \Stripe\PaymentIntent {
+    if (
+      $order->isNew() ||
+      $order->bundle() !== 'auction_order' ||
+      (int) $order->id() !== (int) $attempt['order_id'] ||
+      (int) $attempt['active_order_id'] !==
+        (int) $attempt['order_id'] ||
+      !in_array($attempt['status'], [
+        'active',
+        'settled',
+      ], TRUE) ||
+      $attempt['mode'] !== 'test' ||
+      $order->get('payment_gateway')->target_id !==
+        $attempt['gateway_id'] ||
+      !is_string($attempt['payment_intent_id']) ||
+      !preg_match(
+        '/^pi_[a-zA-Z0-9]+$/D',
+        $attempt['payment_intent_id'],
+      )
+    ) {
+      throw new \DomainException(
+        'Invalid successful payment reservation.'
+      );
+    }
+
+    if (
+      $order->getData('stripe_intent') !==
+        $attempt['payment_intent_id'] ||
+      $order->getData(
+        MarketplacePaymentScope::MANAGED_KEY
+      ) !== TRUE ||
+      $order->getData(
+        MarketplaceOrderFinancialGuard::FINGERPRINT_KEY
+      ) !== $attempt['fingerprint']
+    ) {
+      throw new \DomainException(
+        'Successful payment attachment mismatch.'
+      );
+    }
+
+    $guard = \Drupal::service(
+      'marketplace_connect.order_financial_guard'
+    );
+
+    if (!hash_equals(
+      $attempt['fingerprint'],
+      $guard->calculateFingerprint($order),
+    )) {
+      throw new \DomainException(
+        'Successful payment financial terms mismatch.'
+      );
+    }
+
+    $client = $this->clientProvider->getClient();
+
+    $platform = $client->accounts->retrieve();
+
+    if ($platform->id !== $attempt['platform_account_id']) {
+      throw new \DomainException(
+        'Successful payment platform mismatch.'
+      );
+    }
+
+    $intent = $client->paymentIntents->retrieve(
+      $attempt['payment_intent_id'],
+    );
+
+    if (
+      $intent->id !== $attempt['payment_intent_id'] ||
+      $intent->livemode !== FALSE ||
+      $intent->status !== 'succeeded' ||
+      $intent->amount_received !==
+        (int) $attempt['buyer_total'] ||
+      $intent->currency !== strtolower($attempt['currency']) ||
+      $intent->capture_method !== 'automatic' ||
+      empty($intent->latest_charge) ||
+      empty($intent->payment_method)
+    ) {
+      throw new \DomainException(
+        'Payment has not been successfully completed.'
+      );
+    }
+
+    $expected = json_decode(
+      $attempt['request_json'],
+      TRUE,
+      512,
+      JSON_THROW_ON_ERROR,
+    );
+
+    $issues = $this->checker->discrepancies(
+      $expected,
+      $intent->toArray(),
+    );
+
+    if ($issues !== []) {
+      throw new \DomainException(
+        'Successful payment instructions mismatch: ' .
+        implode(', ', $issues)
+      );
+    }
+
+    return $intent;
+  }
+
 }

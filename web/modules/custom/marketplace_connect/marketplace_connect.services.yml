@@ -84,3 +84,10 @@ services:
     arguments:
       - '@marketplace_finance.order_payment_allocation_resolver'
       - '@marketplace_connect.payment_allocation_fingerprint'
+
+  marketplace_connect.payment_attempt_manager:
+    class: Drupal\marketplace_connect\Service\PaymentAttemptManager
+    arguments:
+      - '@database'
+      - '@datetime.time'
+      - '@marketplace_connect.payment_allocation_fingerprint'

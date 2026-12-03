@@ -145,19 +145,26 @@ final class MarketplaceOrderFinancialGuard {
       );
     }
 
-    foreach ([
+    $keys = [
       'stripe_intent',
       MarketplacePaymentScope::MANAGED_KEY,
       self::FINGERPRINT_KEY,
-    ] as $key) {
-      if (
-        $original->getData($key) !==
-          $current->getData($key)
-      ) {
-        throw new \DomainException(
-          'Reserved payment identity cannot change.'
-        );
+    ];
+
+    $identityChanged = FALSE;
+
+    foreach ($keys as $key) {
+      if ($original->getData($key) !== $current->getData($key)) {
+        $identityChanged = TRUE;
       }
+    }
+
+    if ($identityChanged) {
+      $this->assertInitialAttachment(
+        $original,
+        $current,
+        $attempt,
+      );
     }
 
     if (!hash_equals(
@@ -166,6 +173,37 @@ final class MarketplaceOrderFinancialGuard {
     )) {
       throw new \DomainException(
         'Reserved financial terms cannot change.'
+      );
+    }
+  }
+
+
+  /**
+   * Allows only the initial attachment of a bound payment reservation.
+   */
+  private function assertInitialAttachment(
+    OrderInterface $original,
+    OrderInterface $current,
+    array $attempt,
+  ): void {
+    $intentId = $attempt['payment_intent_id'] ?? NULL;
+
+    if (
+      $attempt['status'] !== 'active' ||
+      $attempt['mode'] !== 'test' ||
+      !is_string($intentId) ||
+      !preg_match('/^pi_[a-zA-Z0-9]+$/D', $intentId) ||
+      $original->getState()->getId() !== 'draft' ||
+      $original->getData('stripe_intent') !== NULL ||
+      $original->getData(MarketplacePaymentScope::MANAGED_KEY) !== NULL ||
+      $original->getData(self::FINGERPRINT_KEY) !== NULL ||
+      $current->getData('stripe_intent') !== $intentId ||
+      $current->getData(MarketplacePaymentScope::MANAGED_KEY) !== TRUE ||
+      $current->getData(self::FINGERPRINT_KEY) !==
+        $attempt['fingerprint']
+    ) {
+      throw new \DomainException(
+        'Reserved payment identity cannot change.'
       );
     }
   }

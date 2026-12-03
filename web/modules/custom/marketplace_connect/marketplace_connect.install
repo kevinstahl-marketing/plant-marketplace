@@ -22,6 +22,11 @@ function marketplace_connect_schema(): array {
           'unsigned' => TRUE,
           'not null' => TRUE,
         ],
+        'active_order_id' => [
+          'type' => 'int',
+          'unsigned' => TRUE,
+          'not null' => FALSE,
+        ],
         'agreement_id' => [
           'type' => 'int',
           'unsigned' => TRUE,
@@ -112,6 +117,7 @@ function marketplace_connect_schema(): array {
       ],
       'primary key' => ['id'],
       'unique keys' => [
+        'active_order' => ['active_order_id'],
         'creation_key' => ['creation_key'],
         'remote_intent' => [
           'platform_account_id',
@@ -343,4 +349,43 @@ function marketplace_connect_update_11003(): string {
   }
 
   return 'Created marketplace payment attempt storage.';
+}
+
+
+/**
+ * Enforces a single unresolved payment attempt per order.
+ */
+function marketplace_connect_update_11004(): string {
+  $database = \Drupal::database();
+  $schema = $database->schema();
+  $table = 'marketplace_connect_payment_attempt';
+
+  $count = $database->select($table, 'p')
+    ->countQuery()
+    ->execute()
+    ->fetchField();
+
+  if ((int) $count !== 0) {
+    throw new \RuntimeException(
+      'Existing payment attempts require explicit migration.'
+    );
+  }
+
+  if (!$schema->fieldExists($table, 'active_order_id')) {
+    $schema->addField($table, 'active_order_id', [
+      'type' => 'int',
+      'unsigned' => TRUE,
+      'not null' => FALSE,
+    ]);
+  }
+
+  if (!$schema->indexExists($table, 'active_order')) {
+    $schema->addUniqueKey(
+      $table,
+      'active_order',
+      ['active_order_id'],
+    );
+  }
+
+  return 'Installed unique active payment attempt reservation.';
 }

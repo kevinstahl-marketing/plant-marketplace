@@ -10,6 +10,122 @@
  */
 function marketplace_connect_schema(): array {
   return [
+    'marketplace_connect_payment_attempt' => [
+      'description' => 'Durable marketplace payment preparation and lifecycle records.',
+      'fields' => [
+        'id' => [
+          'type' => 'serial',
+          'not null' => TRUE,
+        ],
+        'order_id' => [
+          'type' => 'int',
+          'unsigned' => TRUE,
+          'not null' => TRUE,
+        ],
+        'agreement_id' => [
+          'type' => 'int',
+          'unsigned' => TRUE,
+          'not null' => TRUE,
+        ],
+        'seller_id' => [
+          'type' => 'int',
+          'unsigned' => TRUE,
+          'not null' => TRUE,
+        ],
+        'platform_account_id' => [
+          'type' => 'varchar',
+          'length' => 128,
+          'not null' => TRUE,
+        ],
+        'destination_account_id' => [
+          'type' => 'varchar',
+          'length' => 128,
+          'not null' => TRUE,
+        ],
+        'gateway_id' => [
+          'type' => 'varchar',
+          'length' => 128,
+          'not null' => TRUE,
+        ],
+        'mode' => [
+          'type' => 'varchar',
+          'length' => 8,
+          'not null' => TRUE,
+        ],
+        'creation_key' => [
+          'type' => 'varchar',
+          'length' => 128,
+          'not null' => TRUE,
+        ],
+        'payment_intent_id' => [
+          'type' => 'varchar',
+          'length' => 128,
+          'not null' => FALSE,
+        ],
+        'status' => [
+          'type' => 'varchar',
+          'length' => 16,
+          'not null' => TRUE,
+          'default' => 'preparing',
+        ],
+        'currency' => [
+          'type' => 'varchar',
+          'length' => 3,
+          'not null' => TRUE,
+        ],
+        'buyer_total' => [
+          'type' => 'int',
+          'size' => 'big',
+          'unsigned' => TRUE,
+          'not null' => TRUE,
+        ],
+        'seller_proceeds' => [
+          'type' => 'int',
+          'size' => 'big',
+          'unsigned' => TRUE,
+          'not null' => TRUE,
+        ],
+        'fingerprint' => [
+          'type' => 'varchar',
+          'length' => 64,
+          'not null' => TRUE,
+        ],
+        'allocation_json' => [
+          'type' => 'text',
+          'not null' => TRUE,
+        ],
+        'created' => [
+          'type' => 'int',
+          'size' => 'big',
+          'not null' => TRUE,
+        ],
+        'changed' => [
+          'type' => 'int',
+          'size' => 'big',
+          'not null' => TRUE,
+        ],
+        'resolved' => [
+          'type' => 'int',
+          'size' => 'big',
+          'not null' => FALSE,
+        ],
+      ],
+      'primary key' => ['id'],
+      'unique keys' => [
+        'creation_key' => ['creation_key'],
+        'remote_intent' => [
+          'platform_account_id',
+          'mode',
+          'payment_intent_id',
+        ],
+      ],
+      'indexes' => [
+        'order_status' => ['order_id', 'status'],
+        'agreement' => ['agreement_id'],
+        'seller' => ['seller_id'],
+        'status_changed' => ['status', 'changed'],
+      ],
+    ],
     'marketplace_connect_event' => [
       'description' => 'Durable Stripe Connect webhook processing history.',
       'fields' => [
@@ -208,4 +324,23 @@ function marketplace_connect_update_11002(): string {
   }
 
   return 'Added marketplace payment routing setting.';
+}
+
+
+/**
+ * Creates durable marketplace payment attempt storage.
+ */
+function marketplace_connect_update_11003(): string {
+  $schema = \Drupal::database()->schema();
+
+  if (!$schema->tableExists('marketplace_connect_payment_attempt')) {
+    $definitions = marketplace_connect_schema();
+
+    $schema->createTable(
+      'marketplace_connect_payment_attempt',
+      $definitions['marketplace_connect_payment_attempt'],
+    );
+  }
+
+  return 'Created marketplace payment attempt storage.';
 }

@@ -134,25 +134,78 @@ try {
   echo "PASS: Commerce order automatically attached and protected.\n";
 
 
-  $rejected = FALSE;
+  $reused = $coordinator->createPayment(3);
+
+  if (
+    (int) $reused['id'] !== (int) $attempt['id'] ||
+    $reused['payment_intent_id'] !== $intentId ||
+    $reused['creation_key'] !== $attempt['creation_key']
+  ) {
+    throw new \RuntimeException(
+      'Existing payment was not safely reused.'
+    );
+  }
+
+  echo "PASS: Existing Stripe payment safely reused.\n";
+
+  if ((int) $db->select($table, 'p')
+    ->countQuery()
+    ->execute()
+    ->fetchField() !== 1) {
+    throw new \RuntimeException(
+      'Unexpected additional payment reservation.'
+    );
+  }
+
+  echo "PASS: No duplicate payment reservation created.\n";
+
+  // Change only the seller allocation on the test PaymentIntent.
+  $client->paymentIntents->update($intentId, [
+    'transfer_data' => [
+      'amount' => 4000,
+    ],
+  ]);
 
   try {
-    $coordinator->createPayment(3);
-  }
-  catch (\DomainException $e) {
-    if ($e->getMessage() !==
-        'Active payment requires lifecycle inspection.') {
-      throw $e;
+    $rejected = FALSE;
+
+    try {
+      $coordinator->createPayment(3);
+    }
+    catch (\DomainException $e) {
+      if ($e->getMessage() !==
+        'Active payment requires resolution: cancel_and_replace') {
+        throw $e;
+      }
+
+      $rejected = TRUE;
     }
 
-    $rejected = TRUE;
+    if (!$rejected) {
+      throw new \RuntimeException(
+        'Inconsistent payment was reused.'
+      );
+    }
+
+    echo "PASS: Incorrect seller allocation blocks reuse.\n";
+  }
+  finally {
+    $client->paymentIntents->update($intentId, [
+      'transfer_data' => [
+        'amount' => 4950,
+      ],
+    ]);
   }
 
-  if (!$rejected) {
-    throw new \RuntimeException('Duplicate creation permitted.');
+  $recovered = $coordinator->createPayment(3);
+
+  if ($recovered['payment_intent_id'] !== $intentId) {
+    throw new \RuntimeException(
+      'Restored payment was not recovered.'
+    );
   }
 
-  echo "PASS: Second payment creation blocked.\n";
+  echo "PASS: Restored payment safely recovered.\n";
 
   if (!\Drupal::service('lock')->lockMayBeAvailable(
     'marketplace_connect.payment_order.3'
@@ -249,4 +302,4 @@ finally {
   echo "PASS: Test fixture restored.\n";
 }
 
-echo "\nAll 10 coordinator execution checks passed.\n";
+echo "\nAll 13 coordinator execution checks passed.\n";

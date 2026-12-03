@@ -23,6 +23,7 @@ final class PaymentIntentLifecycleService {
   public function inspect(
     OrderInterface $order,
     PaymentRoutingPlan $plan,
+    ?string $creationKey = NULL,
   ): array {
     if (
       $order->isNew() ||
@@ -84,6 +85,24 @@ final class PaymentIntentLifecycleService {
     }
 
     $expected = $this->builder->build($plan);
+
+    if ($creationKey !== NULL) {
+      if (
+        ($actual['metadata']['marketplace_creation_key'] ?? NULL)
+          !== $creationKey
+      ) {
+        throw new \DomainException(
+          'Payment reservation identity mismatch.'
+        );
+      }
+
+      $expected['metadata']['marketplace_creation_key'] =
+        $creationKey;
+
+      $expected['metadata']['order_id'] =
+        (string) $plan->orderId;
+    }
+
 
     $issues = $this->checker->discrepancies(
       $expected,

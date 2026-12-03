@@ -8,6 +8,7 @@ use Drupal\commerce_order\Entity\OrderInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Lock\LockBackendInterface;
+use Drupal\marketplace_connect\Enum\PaymentIntentAction;
 use Drupal\marketplace_connect\ValueObject\PaymentRoutingPlan;
 
 /**
@@ -25,6 +26,7 @@ final class MarketplacePaymentCoordinator {
     private readonly PaymentAttemptManager $attempts,
     private readonly PaymentAllocationFingerprint $fingerprint,
     private readonly PaymentAttemptExecutor $executor,
+    private readonly PaymentIntentLifecycleService $lifecycle,
   ) {}
 
   /**
@@ -134,8 +136,16 @@ final class MarketplacePaymentCoordinator {
         }
 
         if ($existing['status'] === 'active') {
-          throw new \DomainException(
-            'Active payment requires lifecycle inspection.'
+          if (!$execute) {
+            throw new \DomainException(
+              'Active payment requires lifecycle inspection.'
+            );
+          }
+
+          return $this->recoverActivePayment(
+            $order,
+            $plan,
+            $existing,
           );
         }
 
@@ -201,6 +211,77 @@ final class MarketplacePaymentCoordinator {
     $this->attachPayment($order, $bound);
 
     return $bound;
+  }
+
+  /**
+   * Recovers a reusable active payment without creating another.
+   */
+  private function recoverActivePayment(
+    OrderInterface $order,
+    PaymentRoutingPlan $plan,
+    array $attempt,
+  ): array {
+    $intentId = $attempt['payment_intent_id'];
+
+    if (
+      !is_string($intentId) ||
+      !preg_match('/^pi_[a-zA-Z0-9]+$/D', $intentId)
+    ) {
+      throw new \DomainException(
+        'Invalid active payment identity.'
+      );
+    }
+
+    $reference = $order->getData('stripe_intent');
+
+    $managed = $order->getData(
+      MarketplacePaymentScope::MANAGED_KEY,
+    );
+
+    $fingerprint = $order->getData(
+      MarketplaceOrderFinancialGuard::FINGERPRINT_KEY,
+    );
+
+    $unattached =
+      $reference === NULL &&
+      $managed === NULL &&
+      $fingerprint === NULL;
+
+    if (!$unattached && (
+      $reference !== $intentId ||
+      $managed !== TRUE ||
+      $fingerprint !== $attempt['fingerprint']
+    )) {
+      throw new \DomainException(
+        'Active payment attachment is inconsistent.'
+      );
+    }
+
+    // Inspect a copy before allowing any persisted attachment.
+    $inspectionOrder = clone $order;
+    $inspectionOrder->setData('stripe_intent', $intentId);
+
+    $inspection = $this->lifecycle->inspect(
+      $inspectionOrder,
+      $plan,
+      $attempt['creation_key'],
+    );
+
+    if (
+      $inspection['action'] !==
+        PaymentIntentAction::REUSE->value
+    ) {
+      throw new \DomainException(
+        'Active payment requires resolution: ' .
+          $inspection['action']
+      );
+    }
+
+    if ($unattached) {
+      $this->attachPayment($order, $attempt);
+    }
+
+    return $attempt;
   }
 
   /**

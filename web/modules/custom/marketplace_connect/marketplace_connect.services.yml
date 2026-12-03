@@ -114,3 +114,4 @@ services:
       - '@marketplace_connect.payment_attempt_manager'
       - '@marketplace_connect.payment_allocation_fingerprint'
       - '@marketplace_connect.payment_attempt_executor'
+      - '@marketplace_connect.payment_intent_lifecycle_service'

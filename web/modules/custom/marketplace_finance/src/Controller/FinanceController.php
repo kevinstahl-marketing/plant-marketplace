@@ -256,6 +256,8 @@ final class FinanceController extends ControllerBase {
           ? 'Unknown'
           : $this->money((int) $record['stripe_net']),
         $this->money((int) $record['stripe_refunded']),
+        isset($record['transfer_amount']) ? $this->money((int) $record['transfer_amount']) : 'Unobserved',
+        isset($record['transfer_reversed']) ? $this->money((int) $record['transfer_reversed']) : 'Unobserved',
         $record['balance_status'] ?? 'Unknown',
         $status,
         gmdate('Y-m-d H:i:s', (int) $record['observed_at']) . ' UTC',
@@ -295,6 +297,8 @@ final class FinanceController extends ControllerBase {
           'Fee',
           'Charge net',
           'Refunded',
+          'Seller transfer',
+          'Transfer reversed',
           'Funds status',
           'Reconciliation',
           'Last observation',

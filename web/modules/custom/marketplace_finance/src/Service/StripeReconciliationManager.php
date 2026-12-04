@@ -117,23 +117,29 @@ final class StripeReconciliationManager {
 
     $key = !empty($configuration['access_token'])
       ? $configuration['access_token']
-      : $plugin->getSecretKey();
+      : ($configuration['secret_key'] ?? '');
 
-    if (!$key) {
+    if (!is_string($key) || (!str_starts_with($key, 'sk_test_') && !str_starts_with($key, 'rk_test_'))) {
       throw new \DomainException(
-        'Stripe credentials are unavailable.'
+        'Test-scoped Stripe credentials are required.'
       );
     }
 
     $stripe = new StripeClient([
       'api_key' => $key,
-      'stripe_version' => $plugin->getApiVersion(),
+      // The legacy Stripe plugin pins this version in init().
+      'stripe_version' => $plugin->getPluginId() === 'stripe' ? '2019-12-03' : $plugin->getApiVersion(),
     ]);
 
+    $marketplace = $plugin->getPluginId() === 'marketplace_stripe';
+    $expand = ['latest_charge.balance_transaction'];
+    if ($marketplace) {
+      $expand[] = 'latest_charge.transfer';
+    }
     // Read-only Stripe API request.
     $intent = $stripe->paymentIntents->retrieve(
       $remoteId,
-      ['expand' => ['latest_charge.balance_transaction']],
+      ['expand' => $expand],
     );
 
     $charge = $intent->latest_charge;
@@ -229,6 +235,31 @@ final class StripeReconciliationManager {
       }
     }
 
+    $transfer = $marketplace ? $charge?->transfer : NULL;
+    if (is_string($transfer)) {
+      throw new \RuntimeException('Stripe transfer expansion was unavailable.');
+    }
+    if ($marketplace && $completed) {
+      $attempt = \Drupal::service('marketplace_connect.payment_attempt_manager')
+        ->loadOutstanding((int) $payment->getOrderId());
+      if (!$attempt || $attempt['status'] !== 'settled' || $attempt['mode'] !== 'test' ||
+        $attempt['gateway_id'] !== $gateway->id() || $attempt['payment_intent_id'] !== $remoteId ||
+        (int) $attempt['agreement_id'] !== (int) $agreement['id'] ||
+        (int) $attempt['buyer_total'] !== $commerceAmount) {
+        $discrepancies[] = 'Settlement reservation mismatch.';
+      }
+      elseif (!$transfer || $transfer->livemode !== FALSE ||
+        $transfer->amount !== (int) $attempt['seller_proceeds'] ||
+        $transfer->currency !== strtolower($currency) ||
+        $transfer->destination !== $attempt['destination_account_id'] ||
+        $transfer->source_transaction !== $charge->id || $transfer->amount_reversed !== 0) {
+        $discrepancies[] = 'Seller transfer mismatch or reversal.';
+      }
+      if ($charge?->payment_intent !== $remoteId || $charge?->disputed !== FALSE) {
+        $discrepancies[] = 'Unexpected charge identity or dispute.';
+      }
+    }
+
     if ($balance) {
       if (strtoupper($balance->currency) !== $currency) {
         $discrepancies[] = 'Balance transaction currency mismatch.';
@@ -266,6 +297,9 @@ final class StripeReconciliationManager {
       'currency' => $currency,
       'commerce_amount' => $commerceAmount,
       'stripe_received' => $stripeReceived,
+      'transfer_id' => $transfer?->id,
+      'transfer_amount' => $transfer?->amount,
+      'transfer_reversed' => $transfer?->amount_reversed,
       'stripe_fee' => $balance ? (int) $balance->fee : NULL,
       'stripe_net' => $balance ? (int) $balance->net : NULL,
       'stripe_refunded' => $stripeRefunded,

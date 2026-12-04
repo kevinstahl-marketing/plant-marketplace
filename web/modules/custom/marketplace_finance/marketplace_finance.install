@@ -208,6 +208,9 @@ function marketplace_finance_schema(): array {
         'size' => 'big',
         'not null' => TRUE,
       ],
+      'transfer_id' => ['type' => 'varchar', 'length' => 128, 'not null' => FALSE],
+      'transfer_amount' => ['type' => 'int', 'size' => 'big', 'not null' => FALSE],
+      'transfer_reversed' => ['type' => 'int', 'size' => 'big', 'not null' => FALSE],
       'stripe_fee' => [
         'type' => 'int',
         'size' => 'big',
@@ -315,4 +318,18 @@ function marketplace_finance_update_11004(): string {
   }
 
   return 'Created Stripe payment reconciliation storage.';
+}
+
+/**
+ * Adds transfer observations to future reconciliation snapshots.
+ */
+function marketplace_finance_update_11005(): void {
+  $table = 'marketplace_finance_payment_snapshot';
+  $fields = marketplace_finance_schema()[$table]['fields'];
+  $schema = \Drupal::database()->schema();
+  foreach (['transfer_id', 'transfer_amount', 'transfer_reversed'] as $field) {
+    if (!$schema->fieldExists($table, $field)) {
+      $schema->addField($table, $field, $fields[$field]);
+    }
+  }
 }

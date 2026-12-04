@@ -32,6 +32,7 @@ services:
     arguments:
       - '@queue'
       - '@marketplace_finance.transaction_manager'
+      - '@database'
     tags:
       - { name: event_subscriber }
 

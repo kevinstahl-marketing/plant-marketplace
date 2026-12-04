@@ -10,6 +10,7 @@
  */
 function marketplace_connect_schema(): array {
   return [
+    'marketplace_connect_refund_proposal' => _marketplace_connect_refund_proposal_schema(),
     'marketplace_connect_payment_attempt' => [
       'description' => 'Durable marketplace payment preparation and lifecycle records.',
       'fields' => [
@@ -412,4 +413,36 @@ function marketplace_connect_update_11005(): string {
   }
 
   return 'Installed durable Stripe payment request storage.';
+}
+
+/**
+ * Storage for local proposals. Financial execution is a separate operation.
+ */
+function _marketplace_connect_refund_proposal_schema(): array {
+  $fields = [
+    'id' => ['type' => 'serial', 'not null' => TRUE],
+    'request_id' => ['type' => 'varchar', 'length' => 36, 'not null' => TRUE],
+    'reason' => ['type' => 'varchar', 'length' => 255, 'not null' => TRUE],
+  ];
+  foreach (['attempt_id', 'payment_id', 'snapshot_id', 'created_by', 'created', 'withdrawn_by', 'withdrawn_at'] as $key) {
+    $fields[$key] = ['type' => 'int', 'unsigned' => TRUE, 'not null' => !str_starts_with($key, 'withdrawn_')];
+  }
+  foreach (['merchandise', 'shipping', 'tax', 'seller_reversal', 'commission_credit'] as $key) {
+    $fields[$key] = ['type' => 'int', 'size' => 'big', 'unsigned' => TRUE, 'not null' => TRUE];
+  }
+  return [
+    'description' => 'Test marketplace refund proposals with original allocation and withdrawal history.',
+    'fields' => $fields, 'primary key' => ['id'], 'unique keys' => ['request_id' => ['request_id']],
+    'indexes' => ['active_proposals' => ['attempt_id', 'withdrawn_at']],
+  ];
+}
+
+/**
+ * Installs refund planning storage without changing financial history.
+ */
+function marketplace_connect_update_11006(): void {
+  $schema = \Drupal::database()->schema();
+  if (!$schema->tableExists('marketplace_connect_refund_proposal')) {
+    $schema->createTable('marketplace_connect_refund_proposal', _marketplace_connect_refund_proposal_schema());
+  }
 }

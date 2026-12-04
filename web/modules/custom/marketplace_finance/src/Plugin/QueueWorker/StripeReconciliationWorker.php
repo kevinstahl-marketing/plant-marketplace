@@ -52,9 +52,17 @@ final class StripeReconciliationWorker extends QueueWorkerBase implements Contai
   }
 
   public function processItem($data): void {
-    $this->reconciliation->reconcile(
-      (int) $data['payment_id']
-    );
+    $id = (int) $data['payment_id'];
+    try {
+      $this->reconciliation->reconcile($id);
+    }
+    catch (\Exception $e) {
+      // Do not include Stripe response bodies in cron or Drush logs.
+      \Drupal::logger('marketplace_finance')->warning('Reconciliation pending for payment @id (@type).', [
+        '@id' => $id, '@type' => get_class($e),
+      ]);
+      throw new \Drupal\Core\Queue\DelayedRequeueException(900, 'Payment reconciliation pending.');
+    }
   }
 
 }

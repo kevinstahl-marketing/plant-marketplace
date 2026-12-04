@@ -218,7 +218,7 @@ final class PaymentIntentCancellationService {
           'canceled',
         ], TRUE) ||
         $attempt['payment_intent_id'] !== $expectedIntentId ||
-        $attempt['gateway_id'] !== $config->get('gateway_id') ||
+        (!$alreadyCanceledOnly && $attempt['gateway_id'] !== $config->get('gateway_id')) ||
         $order->get('payment_gateway')->target_id !==
           $attempt['gateway_id']
       ) {
@@ -248,7 +248,9 @@ final class PaymentIntentCancellationService {
         );
       }
 
-      $client = $this->clientProvider->getClient();
+      $client = $alreadyCanceledOnly
+        ? $this->clientProvider->getSettlementClient($attempt['gateway_id'])
+        : $this->clientProvider->getClient();
 
       $platform = $client->accounts->retrieve();
 

@@ -34,6 +34,7 @@ final class PaymentCompletionTest extends OrderKernelTestBase {
   private int $orderId;
   private array $intent;
   private string $secret;
+  private int $transferAmount = 900;
   private bool $unavailable = FALSE;
 
   public function register(\Drupal\Core\DependencyInjection\ContainerBuilder $container) {
@@ -46,8 +47,8 @@ final class PaymentCompletionTest extends OrderKernelTestBase {
     parent::setUp();
     $this->installEntitySchema('commerce_payment');
     $this->installEntitySchema('commerce_payment_method');
-    $this->installSchema('marketplace_connect', ['marketplace_connect_payment_attempt']);
-    $this->installSchema('marketplace_finance', ['marketplace_finance_transaction']);
+    $this->installSchema('marketplace_connect', ['marketplace_connect_payment_attempt', 'marketplace_connect_refund_proposal']);
+    $this->installSchema('marketplace_finance', ['marketplace_finance_transaction', 'marketplace_finance_payment_snapshot']);
     $this->installConfig(['commerce_checkout', 'commerce_payment']);
     $this->config('marketplace_connect.settings')->set('enabled', TRUE)
       ->set('mode', 'test')->set('payment_routing_enabled', FALSE)
@@ -92,7 +93,7 @@ final class PaymentCompletionTest extends OrderKernelTestBase {
       'amount_received' => 1000, 'status' => 'succeeded', 'latest_charge' => 'ch_fixture', 'payment_method' => 'pm_fixture',
     ];
     $transport = $this->createMock(ClientInterface::class);
-    $transport->method('request')->willReturnCallback(function ($method, $url) {
+    $transport->method('request')->willReturnCallback(function ($method, $url, $headers, $params) {
       self::assertSame('get', $method);
       if ($this->unavailable) {
         throw new \Stripe\Exception\ApiConnectionException('Simulated outage');
@@ -104,6 +105,17 @@ final class PaymentCompletionTest extends OrderKernelTestBase {
           'livemode' => FALSE, 'paid' => TRUE, 'captured' => TRUE, 'amount' => 1000, 'amount_refunded' => 0,
           'currency' => 'usd', 'disputed' => FALSE],
       };
+      if (!empty($params['expand'])) {
+        $response['latest_charge'] = [
+          'object' => 'charge', 'id' => 'ch_fixture', 'currency' => 'usd', 'paid' => TRUE,
+          'captured' => TRUE, 'disputed' => FALSE, 'amount_refunded' => 0, 'payment_intent' => 'pi_fixture1',
+          'transfer' => ['object' => 'transfer', 'id' => 'tr_fixture', 'destination' => 'acct_seller',
+            'source_transaction' => 'ch_fixture', 'amount' => $this->transferAmount, 'currency' => 'usd',
+            'livemode' => FALSE, 'amount_reversed' => 0],
+          'balance_transaction' => ['object' => 'balance_transaction', 'id' => 'txn_fixture', 'amount' => 1000,
+            'fee' => 60, 'net' => 940, 'currency' => 'usd', 'status' => 'available'],
+        ];
+      }
       return [json_encode($response, JSON_THROW_ON_ERROR), 200, []];
     });
     ApiRequestor::setHttpClient($transport);
@@ -192,6 +204,137 @@ final class PaymentCompletionTest extends OrderKernelTestBase {
       $notification->resume();
     }
     self::assertSame(200, $notification->getReturn());
+    $this->assertSettlement(TRUE);
+  }
+
+  public function testReleaseRequiresVerifiedCancellation(): void {
+    $service = $this->container->get('marketplace_connect.payment_intent_cancellation_service');
+    $this->intent['status'] = 'requires_payment_method';
+    $this->intent['amount_received'] = 0;
+    try {
+      $service->cancelAndRelease($this->orderId, 'pi_fixture1', alreadyCanceledOnly: TRUE);
+      self::fail('Reusable intent released.');
+    }
+    catch (\DomainException $e) {
+      self::assertStringContainsString('manual resolution', $e->getMessage());
+    }
+    $this->assertSettlement(FALSE);
+    $this->intent['status'] = 'canceled';
+    $result = $service->cancelAndRelease($this->orderId, 'pi_fixture1', alreadyCanceledOnly: TRUE);
+    self::assertSame('canceled', $result['status']);
+    self::assertNull($result['active_order_id']);
+    self::assertNull(Order::load($this->orderId)->getData('stripe_intent'));
+  }
+
+  public function testAmbiguousCreation(): void {
+    $this->config('marketplace_connect.settings')->set('gateway_id', 'fixture')
+      ->set('payment_routing_enabled', TRUE)->save();
+    $gateway = PaymentGateway::load('fixture');
+    $gateway->enable()->save();
+    $manager = $this->container->get('marketplace_connect.payment_attempt_manager');
+    $plan = new PaymentRoutingPlan(999, 888, 1, 'acct_platform', 'acct_seller',
+      'fixture', 'test', new PaymentAllocation('USD', 1000, 0, 0, 100, 900, 1000));
+    $attempt = $manager->reserve($plan);
+    $expected = json_decode($attempt['request_json'], TRUE, flags: JSON_THROW_ON_ERROR);
+    $remote = $expected + ['id' => 'pi_recovered', 'object' => 'payment_intent',
+      'livemode' => FALSE, 'status' => 'requires_payment_method'];
+    $posts = 0;
+    $transport = $this->createMock(ClientInterface::class);
+    $transport->method('request')->willReturnCallback(function ($method, $url, $headers, $params) use ($attempt, $expected, $remote, &$posts) {
+      if ($method === 'post') {
+        self::assertSame('/v1/payment_intents', parse_url($url, PHP_URL_PATH));
+        self::assertSame(array_replace($expected, ['confirm' => 'false']), $params);
+        self::assertContains('Idempotency-Key: ' . $attempt['creation_key'], $headers);
+        if (++$posts === 1) {
+          throw new \Stripe\Exception\ApiConnectionException('Simulated lost response');
+        }
+      }
+      $body = str_ends_with($url, '/v1/account') ? ['object' => 'account', 'id' => 'acct_platform'] : $remote;
+      return [json_encode($body, JSON_THROW_ON_ERROR), 200, []];
+    });
+    ApiRequestor::setHttpClient($transport);
+    $executor = $this->container->get('marketplace_connect.payment_attempt_executor');
+    $id = (int) $attempt['id'];
+    try {
+      $executor->execute($id);
+      self::fail('Expected ambiguous creation.');
+    }
+    catch (\Stripe\Exception\ApiConnectionException) {
+      self::assertSame('preparing', $manager->load($id)['status']);
+    }
+    self::assertSame('pi_recovered', $executor->execute($id)['intent_id']);
+    $this->container->get('database')->update('marketplace_connect_payment_attempt')
+      ->fields(['created' => time() - 7200])->condition('id', $id)->execute();
+    try {
+      $executor->execute($id);
+      self::fail('Stale creation key replayed.');
+    }
+    catch (\DomainException $e) {
+      self::assertStringContainsString('manual recovery', $e->getMessage());
+    }
+    self::assertSame('pi_recovered', $executor->execute($id, 'pi_recovered')['intent_id']);
+    self::assertSame(2, $posts);
+  }
+
+  public function testInterruptedCompletion(): void {
+    $dispatcher = $this->container->get('event_dispatcher');
+    $interrupt = static function (): void {
+      throw new \RuntimeException('Simulate local payment insert interruption.');
+    };
+    $event = \Drupal\commerce_payment\Event\PaymentEvents::PAYMENT_INSERT;
+    $dispatcher->addListener($event, $interrupt);
+    self::assertSame(503, $this->notify());
+    $this->assertSettlement(FALSE);
+    $dispatcher->removeListener($event, $interrupt);
+    self::assertSame(200, $this->notify());
+    $this->assertSettlement(TRUE);
+  }
+
+  public function testReconciliationAndRefundPlanning(): void {
+    self::assertSame(200, $this->notify());
+    $payment = $this->container->get('entity_type.manager')->getStorage('commerce_payment')
+      ->loadByProperties(['order_id' => $this->orderId]);
+    $id = (int) reset($payment)->id();
+    self::assertFalse($this->gateway->canRefundPayment(reset($payment)));
+    $manager = $this->container->get('marketplace_finance.stripe_reconciliation');
+    $this->transferAmount = 899;
+    self::assertSame('discrepancy', $manager->reconcile($id)['reconciliation_status']);
+    $this->transferAmount = 900;
+    $snapshot = $manager->reconcile($id);
+    self::assertSame('matched', $snapshot['reconciliation_status']);
+    self::assertEquals($snapshot['id'], $manager->reconcile($id)['id']);
+    $proposals = $this->container->get('marketplace_connect.refund_proposals');
+    $key = $this->container->get('uuid')->generate();
+    $this->container->get('current_user')->setAccount(new \Drupal\Core\Session\AnonymousUserSession());
+    try {
+      $proposals->propose($id, $key, 'fixture', 400, 0, 0, 360, 40);
+      self::fail('Anonymous proposal accepted.');
+    }
+    catch (\Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException) {
+    }
+    $user = $this->createUser(['plan marketplace refunds']);
+    $this->container->get('current_user')->setAccount($user);
+    $first = $proposals->propose($id, $key, 'fixture', 400, 0, 0, 360, 40);
+    self::assertSame($first, $proposals->propose($id, $key, 'fixture', 400, 0, 0, 360, 40));
+    try {
+      $proposals->propose($id, $key, 'different request', 399, 0, 0, 360, 39);
+      self::fail('Conflicting idempotency key accepted.');
+    }
+    catch (\DomainException $e) {
+      self::assertStringContainsString('different proposal', $e->getMessage());
+    }
+    $second = $proposals->propose($id, $this->container->get('uuid')->generate(), 'remainder', 600, 0, 0, 540, 60);
+    self::assertNotSame($first, $second);
+    try {
+      $proposals->propose($id, $this->container->get('uuid')->generate(), 'excess', 1, 0, 0, 1, 0);
+      self::fail('Excess proposal accepted.');
+    }
+    catch (\DomainException $e) {
+      self::assertStringContainsString('exceed', $e->getMessage());
+    }
+    $proposals->withdraw($first);
+    $proposals->withdraw($second);
+    $proposals->propose($id, $this->container->get('uuid')->generate(), 'full', 1000, 0, 0, 900, 100);
     $this->assertSettlement(TRUE);
   }
 

@@ -116,3 +116,7 @@ services:
 
   marketplace_connect.payment_completion:
     class: Drupal\marketplace_connect\Service\MarketplacePaymentCompletion
+
+  marketplace_connect.refund_proposals:
+    class: Drupal\marketplace_connect\Service\RefundProposalManager
+    arguments: ['@database', '@entity_type.manager', '@current_user', '@datetime.time', '@marketplace_finance.stripe_reconciliation']

@@ -199,11 +199,28 @@ final class MarketplaceStripeGateway extends StripePaymentElement {
    * Completes checkout while the caller owns the Commerce order lock.
    */
   private function finishCheckout(OrderInterface $order, string $intentId): string {
-    $inCheckout = $order->getState()->getId() === 'draft' ||
-      in_array($order->get('checkout_step')->value, ['review', 'payment'], TRUE);
     \Drupal::service('marketplace_connect.payment_completion')
       ->complete((int) $order->id(), $intentId, $order);
-    return $inCheckout ? $this->placeOrder($order) : 'complete';
+
+    // A previous worker may have recorded the payment and then stopped
+    // before advancing checkout. Re-read under a row lock before placement.
+    $db = \Drupal::database();
+    $tx = $db->startTransaction();
+    try {
+      $db->select('commerce_order', 'o')->fields('o', ['order_id'])
+        ->condition('order_id', $order->id())->forUpdate()->execute()->fetchField();
+      $fresh = $this->entityTypeManager->getStorage('commerce_order')->loadUnchanged($order->id());
+      if (!$fresh || !$fresh->isPaid()) {
+        throw new PaymentGatewayException('Settled checkout requires a fully paid order.');
+      }
+      $inCheckout = $fresh->getState()->getId() === 'draft' ||
+        in_array($fresh->get('checkout_step')->value, ['review', 'payment'], TRUE);
+      return $inCheckout ? $this->placeOrder($fresh) : 'complete';
+    }
+    catch (\Throwable $e) {
+      $tx->rollBack();
+      throw $e;
+    }
   }
 
   /**

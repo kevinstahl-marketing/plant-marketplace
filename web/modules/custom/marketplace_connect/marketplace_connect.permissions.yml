@@ -4,3 +4,7 @@ administer marketplace connect:
 
 manage own marketplace payment account:
   title: 'Manage own marketplace payment account'
+
+plan marketplace refunds:
+  title: 'Create and withdraw marketplace refund proposals'
+  restrict access: true

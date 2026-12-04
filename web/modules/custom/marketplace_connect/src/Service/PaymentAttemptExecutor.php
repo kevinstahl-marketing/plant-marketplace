@@ -24,7 +24,7 @@ final class PaymentAttemptExecutor {
     private readonly PaymentIntentConsistencyChecker $checker,
   ) {}
 
-  public function execute(int $attemptId): array {
+  public function execute(int $attemptId, ?string $knownIntentId = NULL): array {
     $config = $this->configFactory
       ->get('marketplace_connect.settings');
 
@@ -60,7 +60,7 @@ final class PaymentAttemptExecutor {
     $age = $this->time->getCurrentTime()
       - (int) $attempt['created'];
 
-    if ($age < 0 || $age >= self::MAX_ATTEMPT_AGE) {
+    if ($age < 0 || ($knownIntentId === NULL && $age >= self::MAX_ATTEMPT_AGE)) {
       throw new \DomainException(
         'Payment attempt requires manual recovery.'
       );
@@ -108,21 +108,20 @@ final class PaymentAttemptExecutor {
       throw new \DomainException('Stripe platform mismatch.');
     }
 
-    $intent = $client->paymentIntents->create(
-      $request,
-      ['idempotency_key' => $attempt['creation_key']],
-    );
-
-    // Retrieve current state rather than trusting a cached create response.
-    $intent = $client->paymentIntents->retrieve($intent->id);
-
-    if (
-      $intent->livemode !== FALSE ||
-      $intent->status !== 'requires_payment_method'
-    ) {
-      throw new \RuntimeException(
-        'Unexpected payment state. Manual inspection required.'
+    $recovery = $knownIntentId !== NULL;
+    if (!$recovery) {
+      $created = $client->paymentIntents->create(
+        $request,
+        ['idempotency_key' => $attempt['creation_key']],
       );
+      $knownIntentId = $created->id;
+    }
+
+    // Operator recovery of an expired creation key is strictly retrieve-only.
+    $intent = $client->paymentIntents->retrieve($knownIntentId);
+    if ($intent->livemode !== FALSE || $intent->id !== $knownIntentId ||
+      (!$recovery && $intent->status !== 'requires_payment_method')) {
+      throw new \RuntimeException('Remote payment identity mismatch.');
     }
 
     $discrepancies = $this->checker->discrepancies(

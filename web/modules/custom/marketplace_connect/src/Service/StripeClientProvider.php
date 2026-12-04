@@ -16,6 +16,17 @@ final class StripeClientProvider {
   ) {}
 
   public function getClient(): StripeClient {
+    return $this->buildClient(NULL);
+  }
+
+  /**
+   * Reads a previously reserved payment after checkout routing is disabled.
+   */
+  public function getSettlementClient(string $gatewayId): StripeClient {
+    return $this->buildClient($gatewayId);
+  }
+
+  private function buildClient(?string $reservedGateway): StripeClient {
     $settings = $this->configFactory
       ->get('marketplace_connect.settings');
 
@@ -25,7 +36,7 @@ final class StripeClientProvider {
       );
     }
 
-    $gatewayId = $settings->get('gateway_id');
+    $gatewayId = $reservedGateway ?? $settings->get('gateway_id');
 
     if (!$gatewayId) {
       throw new \DomainException(
@@ -37,7 +48,8 @@ final class StripeClientProvider {
       ->getStorage('commerce_payment_gateway')
       ->load($gatewayId);
 
-    if (!$gateway || !$gateway->status()) {
+    if (!$gateway || ($reservedGateway === NULL && !$gateway->status()) ||
+      ($reservedGateway !== NULL && $gateway->getPluginId() !== 'marketplace_stripe')) {
       throw new \DomainException(
         'Marketplace payment gateway is unavailable.'
       );

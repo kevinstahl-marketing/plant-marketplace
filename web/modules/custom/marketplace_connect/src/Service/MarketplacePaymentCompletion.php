@@ -79,8 +79,6 @@ final class MarketplacePaymentCompletion {
       if (
         !$attempt ||
         $attempt['payment_intent_id'] !== $intentId ||
-        $attempt['gateway_id'] !==
-          $settings->get('gateway_id') ||
         !in_array($attempt['status'], [
           'active',
           'settled',
@@ -110,13 +108,14 @@ final class MarketplacePaymentCompletion {
 
       $client = \Drupal::service(
         'marketplace_connect.stripe_client'
-      )->getClient();
+      )->getSettlementClient($attempt['gateway_id']);
 
       $charge = $client->charges->retrieve(
         (string) $intent->latest_charge,
       );
 
       if (
+        $charge->id !== $intent->latest_charge ||
         $charge->livemode !== FALSE ||
         $charge->payment_intent !== $intentId ||
         $charge->paid !== TRUE ||
@@ -132,54 +131,67 @@ final class MarketplacePaymentCompletion {
         );
       }
 
-      $amount = $order->getTotalPrice();
-
-      $existing = $payments->loadByProperties([
-        'remote_id' => $intentId,
-      ]);
-
-      $orderPayments = $payments->loadMultipleByOrder(
-        $order,
-      );
-
-      if (count($existing) > 1) {
-        throw new \DomainException(
-          'Duplicate Commerce payment records detected.'
-        );
-      }
-
-      $payment = $existing ? reset($existing) : NULL;
-
-      if ($payment) {
-        if (
-          count($orderPayments) !== 1 ||
-          (int) $payment->getOrderId() !== $orderId ||
-          $payment->getPaymentGateway()->id() !==
-            $attempt['gateway_id'] ||
-          $payment->getPaymentGatewayMode() !== 'test' ||
-          $payment->getState()->getId() !== 'completed' ||
-          !$payment->getAmount()->equals($amount) ||
-          !$payment->getRefundedAmount()->isZero()
-        ) {
-          throw new \DomainException(
-            'Existing Commerce payment is inconsistent.'
-          );
-        }
-      }
-      elseif (
-        $orderPayments ||
-        $attempt['status'] !== 'active' ||
-        $order->getState()->getId() !== 'draft' ||
-        !$order->getBalance()->equals($amount)
-      ) {
-        throw new \DomainException(
-          'Order cannot accept a new completed payment.'
-        );
-      }
-
       $transaction = $database->startTransaction();
 
       try {
+        // Remote verification can outlast a Drupal lock lease. Serialize the
+        // final local decision on the durable reservation, then read payments.
+        $status = $database->select('marketplace_connect_payment_attempt', 'a')
+          ->fields('a', ['status'])
+          ->condition('id', $attempt['id'])
+          ->condition('active_order_id', $orderId)
+          ->condition('payment_intent_id', $intentId)
+          ->forUpdate()
+          ->execute()->fetchField();
+        if ($status !== $attempt['status'] ||
+          $orders->loadUnchanged($orderId)?->getVersion() !== $order->getVersion()) {
+          throw new \RuntimeException('Payment state changed during verification. Retry completion.');
+        }
+        $amount = $order->getTotalPrice();
+
+        $existing = $payments->loadByProperties([
+          'remote_id' => $intentId,
+        ]);
+
+        $orderPayments = $payments->loadMultipleByOrder(
+          $order,
+        );
+
+        if (count($existing) > 1) {
+          throw new \DomainException(
+            'Duplicate Commerce payment records detected.'
+          );
+        }
+
+        $payment = $existing ? reset($existing) : NULL;
+
+        if ($payment) {
+          if (
+            count($orderPayments) !== 1 ||
+            (int) $payment->getOrderId() !== $orderId ||
+            $payment->getPaymentGateway()->id() !==
+              $attempt['gateway_id'] ||
+            $payment->getPaymentGatewayMode() !== 'test' ||
+            $payment->getState()->getId() !== 'completed' ||
+            !$payment->getAmount()->equals($amount) ||
+            !$payment->getRefundedAmount()->isZero()
+          ) {
+            throw new \DomainException(
+              'Existing Commerce payment is inconsistent.'
+            );
+          }
+        }
+        elseif (
+          $orderPayments ||
+          $attempt['status'] !== 'active' ||
+          $order->getState()->getId() !== 'draft' ||
+          !$order->getBalance()->equals($amount)
+        ) {
+          throw new \DomainException(
+            'Order cannot accept a new completed payment.'
+          );
+        }
+
         if (!$payment) {
           $payment = $payments->create([
             'state' => 'completed',

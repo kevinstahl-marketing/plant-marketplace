@@ -165,6 +165,7 @@ final class PaymentIntentCancellationService {
   public function cancelAndRelease(
     int $orderId,
     string $expectedIntentId,
+    bool $alreadyCanceledOnly = FALSE,
   ): array {
     $config = $this->configFactory
       ->get('marketplace_connect.settings');
@@ -286,7 +287,7 @@ final class PaymentIntentCancellationService {
       $verify($intent);
 
       if ($intent->status !== 'canceled') {
-        if (!in_array($intent->status, [
+        if ($alreadyCanceledOnly || !in_array($intent->status, [
           'requires_payment_method',
           'requires_confirmation',
         ], TRUE)) {

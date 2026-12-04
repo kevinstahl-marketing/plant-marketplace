@@ -52,11 +52,22 @@ final class MarketplacePaymentCoordinator {
   }
 
   /**
+   * Binds an independently identified intent without replaying creation.
+   */
+  public function recoverPreparing(int $orderId, string $intentId): array {
+    if (!preg_match('/^pi_[a-zA-Z0-9]+$/D', $intentId) || \Drupal::database()->inTransaction()) {
+      throw new \DomainException('Invalid recovery request.');
+    }
+    return $this->coordinate($orderId, FALSE, $intentId);
+  }
+
+  /**
    * Coordinates preparation and optional execution under shared locks.
    */
   private function coordinate(
     int $orderId,
     bool $execute,
+    ?string $knownIntentId = NULL,
   ): array {
     $config = $this->configFactory
       ->get('marketplace_connect.settings');
@@ -117,6 +128,9 @@ final class MarketplacePaymentCoordinator {
 
       $intentId = $order->getData('stripe_intent');
 
+      if ($knownIntentId !== NULL && ($existing['status'] ?? NULL) !== 'preparing') {
+        throw new \DomainException('Recovery requires an existing preparing reservation.');
+      }
       if ($existing) {
         $this->assertAttemptMatchesPlan($existing, $plan);
 
@@ -130,8 +144,8 @@ final class MarketplacePaymentCoordinator {
             );
           }
 
-          return $execute
-            ? $this->executeAndBind($order, $existing)
+          return ($execute || $knownIntentId !== NULL)
+            ? $this->executeAndBind($order, $existing, $knownIntentId)
             : $existing;
         }
 
@@ -189,14 +203,15 @@ final class MarketplacePaymentCoordinator {
   private function executeAndBind(
     OrderInterface $order,
     array $attempt,
+    ?string $knownIntentId = NULL,
   ): array {
     $attemptId = (int) $attempt['id'];
 
-    $result = $this->executor->execute($attemptId);
+    $result = $this->executor->execute($attemptId, $knownIntentId);
 
     if (
       (int) $result['attempt_id'] !== $attemptId ||
-      $result['status'] !== 'requires_payment_method'
+      ($knownIntentId === NULL && $result['status'] !== 'requires_payment_method')
     ) {
       throw new \RuntimeException(
         'Unexpected payment execution result.'

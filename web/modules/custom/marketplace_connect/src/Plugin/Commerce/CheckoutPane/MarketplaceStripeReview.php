@@ -84,8 +84,18 @@ final class MarketplaceStripeReview extends StripeReview {
       // Always verify or create through the coordinator,
       // including when the buyer refreshes checkout.
       $reference = $this->order->getData('stripe_intent');
-      if ($reference && \Drupal::service('marketplace_connect.stripe_client')
-        ->getClient()->paymentIntents->retrieve($reference)->status === 'succeeded') {
+      $status = $reference ? \Drupal::service('marketplace_connect.stripe_client')
+        ->getClient()->paymentIntents->retrieve($reference)->status : NULL;
+      if ($status === 'canceled') {
+        \Drupal::service('marketplace_connect.payment_intent_cancellation_service')
+          ->cancelAndRelease((int) $this->order->id(), $reference, alreadyCanceledOnly: TRUE);
+        throw new \Drupal\commerce\Response\NeedsRedirectException(
+          \Drupal\Core\Url::fromRoute('commerce_checkout.form', [
+            'commerce_order' => $this->order->id(), 'step' => $this->getStepId(),
+          ])->toString()
+        );
+      }
+      if ($status === 'succeeded') {
         $step = $plugin->completeOwnedIntent((int) $this->order->id(), $reference);
         if ($step === NULL) {
           return $this->blockMarketplacePayment($pane_form, $complete_form);

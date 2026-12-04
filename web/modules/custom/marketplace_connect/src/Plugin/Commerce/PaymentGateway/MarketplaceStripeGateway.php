@@ -278,6 +278,10 @@ final class MarketplaceStripeGateway extends StripePaymentElement {
     );
   }
 
+  public function canRefundPayment(PaymentInterface $payment): bool {
+    return FALSE;
+  }
+
   public function refundPayment(
     PaymentInterface $payment,
     ?Price $amount = NULL,

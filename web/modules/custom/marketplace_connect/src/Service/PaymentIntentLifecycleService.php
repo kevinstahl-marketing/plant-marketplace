@@ -184,7 +184,7 @@ final class PaymentIntentLifecycleService {
       );
     }
 
-    $client = $this->clientProvider->getClient();
+    $client = $this->clientProvider->getSettlementClient($attempt['gateway_id']);
 
     $platform = $client->accounts->retrieve();
 

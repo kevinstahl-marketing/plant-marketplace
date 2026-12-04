@@ -19,6 +19,7 @@ if ($config->get('payment_routing_enabled')) {
 
 $count = static function () use ($db, $table): int {
   return (int) $db->select($table, 'p')
+    ->condition('order_id', 3)
     ->countQuery()
     ->execute()
     ->fetchField();

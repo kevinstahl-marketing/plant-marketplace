@@ -42,8 +42,6 @@ services:
     class: Drupal\marketplace_connect\EventSubscriber\MarketplacePaymentSubscriber
     arguments:
       - '@config.factory'
-      - '@marketplace_connect.payment_routing_resolver'
-      - '@marketplace_connect.payment_intent_attributes_builder'
     tags:
       - { name: event_subscriber }
 

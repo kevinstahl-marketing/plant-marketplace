@@ -15,6 +15,7 @@ final class MarketplacePaymentCompletion {
   public function complete(
     int $orderId,
     string $intentId,
+    ?OrderInterface $lockedOrder = NULL,
   ): PaymentInterface {
     $settings = \Drupal::config(
       'marketplace_connect.settings'
@@ -61,10 +62,11 @@ final class MarketplacePaymentCompletion {
     $orderLocked = FALSE;
 
     try {
-      $order = $orders->loadForUpdate($orderId);
-      $orderLocked = TRUE;
+      // The native return controller owns the Commerce lock until redirect.
+      $order = $lockedOrder ?? $orders->loadForUpdate($orderId);
+      $orderLocked = $lockedOrder === NULL;
 
-      if (!$order instanceof OrderInterface) {
+      if (!$order instanceof OrderInterface || (int) $order->id() !== $orderId) {
         throw new \DomainException('Order not found.');
       }
 
@@ -93,6 +95,7 @@ final class MarketplacePaymentCompletion {
 
       if (
         !$gateway ||
+        $gateway->id() !== $attempt['gateway_id'] ||
         $gateway->getPluginId() !== 'marketplace_stripe' ||
         $gateway->getPlugin()->getMode() !== 'test'
       ) {

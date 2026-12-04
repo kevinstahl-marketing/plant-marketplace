@@ -11,6 +11,9 @@ use Drupal\commerce_payment\Exception\PaymentGatewayException;
 use Drupal\commerce_price\Price;
 use Drupal\commerce_stripe\Plugin\Commerce\PaymentGateway\StripePaymentElement;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\commerce\Response\NeedsRedirectException;
+use Drupal\Core\Url;
+use Stripe\Webhook;
 use Stripe\Event;
 use Stripe\PaymentIntent;
 use Symfony\Component\HttpFoundation\Request;
@@ -40,6 +43,22 @@ use Symfony\Component\HttpFoundation\Response;
   requires_billing_information: FALSE,
 )]
 final class MarketplaceStripeGateway extends StripePaymentElement {
+
+  private ?PaymentIntent $reviewIntent = NULL;
+
+  public function prepareReview(OrderInterface $order): void {
+    $this->reviewIntent = $this->createPaymentIntent($order);
+  }
+
+  public function getIntent(?string $intent_id): PaymentIntent|\Stripe\SetupIntent|null {
+    // Give the native review renderer the exact verified Stripe response.
+    if ($this->reviewIntent && $this->reviewIntent->id === $intent_id) {
+      $intent = $this->reviewIntent;
+      $this->reviewIntent = NULL;
+      return $intent;
+    }
+    throw new PaymentGatewayException('Marketplace intent requires order verification.');
+  }
 
   public function createPaymentIntent(
     OrderInterface $order,
@@ -160,7 +179,7 @@ final class MarketplaceStripeGateway extends StripePaymentElement {
     $capture = TRUE,
   ): void {
     throw new PaymentGatewayException(
-      'Marketplace payment completion is not enabled.'
+      'Marketplace payments must be verified through checkout completion.'
     );
   }
 
@@ -168,19 +187,78 @@ final class MarketplaceStripeGateway extends StripePaymentElement {
     OrderInterface $order,
     Request $request,
   ): void {
-    throw new PaymentGatewayException(
-      'Marketplace payment return is not enabled.'
-    );
+    $intentId = $request->query->getString('payment_intent');
+    $step = $this->finishCheckout($order, $intentId);
+    throw new NeedsRedirectException(Url::fromRoute('commerce_checkout.form', [
+      'commerce_order' => $order->id(),
+      'step' => $step,
+    ])->toString());
   }
 
-  public function processWebHook(
-    ?int $webhook_event_id,
-    Event $webhook_event,
-  ): ?Response {
-    return new Response(
-      'Marketplace webhook processing is not enabled.',
-      503,
-    );
+  /**
+   * Completes checkout while the caller owns the Commerce order lock.
+   */
+  private function finishCheckout(OrderInterface $order, string $intentId): string {
+    $inCheckout = $order->getState()->getId() === 'draft' ||
+      in_array($order->get('checkout_step')->value, ['review', 'payment'], TRUE);
+    \Drupal::service('marketplace_connect.payment_completion')
+      ->complete((int) $order->id(), $intentId, $order);
+    return $inCheckout ? $this->placeOrder($order) : 'complete';
+  }
+
+  /**
+   * Re-loads the order under the same lock used by Commerce's return route.
+   */
+  public function completeOwnedIntent(int $orderId, string $intentId): ?string {
+    $orders = $this->entityTypeManager->getStorage('commerce_order');
+    $order = $orders->loadForUpdate($orderId);
+    try {
+      if (!$order || $order->get('payment_gateway')->target_id !== $this->parentEntity->id()) {
+        return NULL;
+      }
+      return $this->finishCheckout($order, $intentId);
+    }
+    finally {
+      $orders->releaseLock($orderId);
+    }
+  }
+
+  public function onNotify(Request $request): ?Response {
+    // Stripe retries non-2xx responses. Deduplicate at verified settlement,
+    // so an earlier delivery to another gateway cannot consume this event.
+    $secret = $this->getWebhookSigningSecret();
+    if (!$secret) {
+      return new Response('', 503);
+    }
+    try {
+      $event = Webhook::constructEvent($request->getContent(),
+        $request->headers->get('Stripe-Signature', ''), $secret);
+    }
+    catch (\UnexpectedValueException | \Stripe\Exception\SignatureVerificationException $e) {
+      return new Response('', 400);
+    }
+    return $this->processWebHook(NULL, $event);
+  }
+
+  public function processWebHook(?int $webhook_event_id, Event $webhook_event): ?Response {
+    $intent = $webhook_event->data->object;
+    $orderId = $intent->metadata['marketplace_order_id'] ?? NULL;
+    if ($webhook_event->type !== Event::PAYMENT_INTENT_SUCCEEDED ||
+      $webhook_event->livemode !== FALSE || !$orderId ||
+      $this->getMode() !== 'test') {
+      return new Response('', 200);
+    }
+
+    try {
+      $this->completeOwnedIntent((int) $orderId, $intent->id);
+    }
+    catch (\Exception $e) {
+      $this->logger->warning('Marketplace webhook pending for order @order (@type).', [
+        '@order' => $orderId, '@type' => get_class($e),
+      ]);
+      return new Response('', 503);
+    }
+    return new Response('', 200);
   }
 
   public function capturePayment(

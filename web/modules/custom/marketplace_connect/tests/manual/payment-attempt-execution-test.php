@@ -22,6 +22,7 @@ $db = \Drupal::database();
 $table = 'marketplace_connect_payment_attempt';
 
 $count = (int) $db->select($table, 'p')
+  ->condition('order_id', 3)
   ->countQuery()
   ->execute()
   ->fetchField();

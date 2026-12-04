@@ -37,10 +37,11 @@ if (
 }
 
 if ((int) $db->select($table, 'p')
+  ->condition('order_id', 3)
   ->countQuery()
   ->execute()
   ->fetchField() !== 0) {
-  throw new \RuntimeException('Attempt table is not empty.');
+  throw new \RuntimeException('Test order already has payment attempts.');
 }
 
 $manager = \Drupal::service(
@@ -149,6 +150,7 @@ try {
   echo "PASS: Existing Stripe payment safely reused.\n";
 
   if ((int) $db->select($table, 'p')
+    ->condition('order_id', 3)
     ->countQuery()
     ->execute()
     ->fetchField() !== 1) {

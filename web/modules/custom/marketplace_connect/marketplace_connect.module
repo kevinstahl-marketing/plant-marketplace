@@ -146,3 +146,13 @@ function marketplace_connect_commerce_checkout_pane_info_alter(
       \Drupal\marketplace_connect\Plugin\Commerce\CheckoutPane\MarketplaceStripeReview::class;
   }
 }
+
+/**
+ * Implements hook_commerce_payment_gateway_info_alter().
+ */
+function marketplace_connect_commerce_payment_gateway_info_alter(array &$definitions): void {
+  $definitions['stripe_payment_element']['class'] =
+    \Drupal\marketplace_connect\Plugin\Commerce\PaymentGateway\GuardedStripePaymentElement::class;
+  $definitions['stripe']['class'] =
+    \Drupal\marketplace_connect\Plugin\Commerce\PaymentGateway\GuardedStripe::class;
+}

@@ -63,56 +63,14 @@ $settings = $config->getRawData();
 $settings['payment_routing_enabled'] = TRUE;
 $config->setModuleOverride($settings);
 
-$result = $dispatch($base);
-
-if (
-  ($result['transfer_data']['amount'] ?? NULL) !== 4950 ||
-  ($result['metadata']['order_id'] ?? NULL) !== '3' ||
-  ($result['metadata']['marketplace_commission'] ?? NULL) !== '550' ||
-  ($result['metadata']['marketplace_seller_id'] ?? NULL) !== '1'
-) {
-  throw new \RuntimeException('Invalid routed payment.');
+try {
+  $dispatch($base);
 }
-
-echo "PASS: Enabled routing\n";
-
-$cases = [
-  'Incorrect amount' => [
-    ['amount' => 5600],
-    'Payment intent does not match the validated allocation.',
-  ],
-  'Incorrect currency' => [
-    ['currency' => 'eur'],
-    'Payment intent does not match the validated allocation.',
-  ],
-  'Conflicting destination' => [
-    ['transfer_data' => ['destination' => 'acct_invalid']],
-    'Conflicting Stripe routing attributes: transfer_data',
-  ],
-  'Conflicting application fee' => [
-    ['application_fee_amount' => 100],
-    'Conflicting Stripe routing attributes: application_fee_amount',
-  ],
-  'Conflicting settlement account' => [
-    ['on_behalf_of' => 'acct_invalid'],
-    'Conflicting Stripe routing attributes: on_behalf_of',
-  ],
-];
-
-foreach ($cases as $label => [$changes, $expected]) {
-  try {
-    $dispatch(array_replace($base, $changes));
+catch (\DomainException $e) {
+  if ($e->getMessage() !== 'Auction payments require the marketplace payment gateway.') {
+    throw $e;
   }
-  catch (\DomainException $e) {
-    if ($e->getMessage() !== $expected) {
-      throw $e;
-    }
-
-    echo "PASS: $label\n";
-    continue;
-  }
-
-  throw new \RuntimeException("FAIL: $label");
+  echo "PASS: Native intent creation blocked for routed auction.\n";
+  return;
 }
-
-echo "\nAll 7 subscriber checks passed.\n";
+throw new \RuntimeException('Native Stripe accepted a routed auction.');

@@ -145,6 +145,69 @@ try {
 
   echo "PASS: Commerce order attachment verified.\n";
 
+  try {
+    $plugin->getIntent($intent->id);
+    throw new \RuntimeException('Unverified intent lookup was accepted.');
+  }
+  catch (\Drupal\commerce_payment\Exception\PaymentGatewayException $e) {
+    echo "PASS: Direct intent lookup cannot supply a client secret.\n";
+  }
+  $flow = \Drupal::entityTypeManager()->getStorage('commerce_checkout_flow')
+    ->load('auction_checkout')->getPlugin();
+  $flow->setOrder($saved);
+  $pane = $flow->getPane('stripe_review');
+  $form = [];
+  $review = $pane->buildPaneForm([], new \Drupal\Core\Form\FormState(), $form);
+  $element = $review['#attached']['drupalSettings']['commerceStripePaymentElement'] ?? [];
+  if (empty($element['clientSecret']) || $element['clientSecret'] !== $intent->client_secret) {
+    throw new \RuntimeException('Review did not render the verified Payment Element.');
+  }
+  echo "PASS: Review renders the verified Payment Element.\n";
+
+  $locked = $storage->loadForUpdate(3);
+  try {
+    $request = \Symfony\Component\HttpFoundation\Request::create('/', 'GET', [
+      'payment_intent' => $intent->id,
+    ]);
+    try {
+      $plugin->onReturn($locked, $request);
+      throw new \RuntimeException('Unconfirmed return accepted.');
+    }
+    catch (\DomainException $e) {
+      if ($e->getMessage() !== 'Payment has not been successfully completed.') {
+        throw $e;
+      }
+    }
+    if (\Drupal::lock()->lockMayBeAvailable('commerce_order_update:3')) {
+      throw new \RuntimeException('Completion released the controller lock.');
+    }
+    echo "PASS: Unconfirmed return rejected under the controller lock.\n";
+  }
+  finally {
+    $storage->releaseLock(3);
+  }
+
+  // A valid signature authenticates delivery. Only Stripe's current state
+  // and the reservation can prove that the buyer has paid.
+  $listener = clone $plugin;
+  $configuration = $listener->getConfiguration();
+  $secret = bin2hex(random_bytes(32));
+  $configuration['webhook_signing_secret'] = $secret;
+  $listener->setConfiguration($configuration);
+  $payload = json_encode([
+    'object' => 'event', 'type' => 'payment_intent.succeeded', 'livemode' => FALSE,
+    'data' => ['object' => ['object' => 'payment_intent', 'id' => $intent->id,
+      'metadata' => ['marketplace_order_id' => '3']]],
+  ], JSON_THROW_ON_ERROR);
+  $time = time();
+  $signature = hash_hmac('sha256', "$time.$payload", $secret);
+  $request = \Symfony\Component\HttpFoundation\Request::create('/', 'POST', [], [], [], [], $payload);
+  $request->headers->set('Stripe-Signature', "t=$time,v1=$signature");
+  if ($listener->onNotify($request)->getStatusCode() !== 503) {
+    throw new \RuntimeException('Premature success delivery did not request retry.');
+  }
+  echo "PASS: Signed premature success delivery requires retry.\n";
+
   $completion = \Drupal::service(
     'marketplace_connect.payment_completion'
   );

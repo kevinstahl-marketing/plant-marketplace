@@ -261,12 +261,19 @@ final class MarketplaceStripeGateway extends StripePaymentElement {
     $intent = $webhook_event->data->object;
     $orderId = $intent->metadata['marketplace_order_id'] ?? NULL;
     if ($webhook_event->type !== Event::PAYMENT_INTENT_SUCCEEDED ||
-      $webhook_event->livemode !== FALSE || !$orderId ||
+      $webhook_event->livemode !== FALSE || !is_string($orderId) || !ctype_digit($orderId) ||
       $this->getMode() !== 'test') {
       return new Response('', 200);
     }
 
     try {
+      $attempt = \Drupal::service('marketplace_connect.payment_attempt_manager')->loadOutstanding((int) $orderId);
+      // Multiple platforms can deliver to the same listener. The order ID
+      // alone cannot attribute a different intent to our bound reservation.
+      if (!empty($attempt['payment_intent_id']) && $attempt['payment_intent_id'] !== $intent->id &&
+        ($intent->metadata['marketplace_creation_key'] ?? NULL) !== $attempt['creation_key']) {
+        return new Response('', 200);
+      }
       $this->completeOwnedIntent((int) $orderId, $intent->id);
     }
     catch (\Exception $e) {

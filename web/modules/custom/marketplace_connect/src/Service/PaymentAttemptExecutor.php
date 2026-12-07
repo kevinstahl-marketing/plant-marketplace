@@ -30,7 +30,7 @@ final class PaymentAttemptExecutor {
 
     if (
       !$config->get('enabled') ||
-      !$config->get('payment_routing_enabled') ||
+      ($knownIntentId === NULL && !$config->get('payment_routing_enabled')) ||
       $config->get('mode') !== 'test'
     ) {
       throw new \DomainException(
@@ -53,7 +53,7 @@ final class PaymentAttemptExecutor {
       );
     }
 
-    if ($attempt['gateway_id'] !== $config->get('gateway_id')) {
+    if ($knownIntentId === NULL && $attempt['gateway_id'] !== $config->get('gateway_id')) {
       throw new \DomainException('Payment gateway mismatch.');
     }
 
@@ -100,7 +100,8 @@ final class PaymentAttemptExecutor {
       );
     }
 
-    $client = $this->clientProvider->getClient();
+    $client = $knownIntentId === NULL ? $this->clientProvider->getClient()
+      : $this->clientProvider->getSettlementClient($attempt['gateway_id']);
 
     $account = $client->accounts->retrieve();
 

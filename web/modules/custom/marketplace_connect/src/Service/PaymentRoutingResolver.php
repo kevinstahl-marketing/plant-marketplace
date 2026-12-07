@@ -30,6 +30,7 @@ final class PaymentRoutingResolver {
   public function resolve(
     OrderInterface $order,
     string $gatewayId,
+    ?array $reservation = NULL,
   ): PaymentRoutingPlan {
 
     if ($order->isNew() || $order->bundle() !== 'auction_order') {
@@ -53,7 +54,7 @@ final class PaymentRoutingResolver {
     }
 
     if ($gatewayId === ''
-      || $gatewayId !== $settings->get('gateway_id')) {
+      || $gatewayId !== ($reservation['gateway_id'] ?? $settings->get('gateway_id'))) {
       throw new \DomainException(
         'Payment gateway does not match marketplace configuration.'
       );
@@ -88,6 +89,14 @@ final class PaymentRoutingResolver {
     $allocation = $this->allocations->resolve($order);
 
     $sellerId = (int) $agreement['seller_id'];
+
+    // Recovery verifies the original destination against Stripe. Current
+    // onboarding readiness governs new payments, not historical allocation.
+    if ($reservation !== NULL) {
+      return new PaymentRoutingPlan((int) $order->id(), (int) $agreement['id'], $sellerId,
+        $reservation['platform_account_id'], $reservation['destination_account_id'],
+        $gatewayId, 'test', $allocation);
+    }
 
     $record = $this->accounts->getAccountForSeller($sellerId);
 

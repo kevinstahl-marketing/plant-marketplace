@@ -102,9 +102,23 @@ final class MarketplacePaymentCompletion {
         );
       }
 
+      $verifiedOrder = $order;
+      $restore = $attempt['status'] === 'active' && $order->getState()->getId() === 'draft' &&
+        $order->getData('stripe_intent') === NULL &&
+        $order->getData(MarketplacePaymentScope::MANAGED_KEY) === NULL &&
+        $order->getData(MarketplaceOrderFinancialGuard::FINGERPRINT_KEY) === NULL;
+      if ($restore) {
+        // Binding can commit before the order save. Verify on a copy before
+        // writing any attachment. Partial or conflicting markers fail closed.
+        $verifiedOrder = clone $order;
+        $verifiedOrder->setData('stripe_intent', $intentId)
+          ->setData(MarketplacePaymentScope::MANAGED_KEY, TRUE)
+          ->setData(MarketplaceOrderFinancialGuard::FINGERPRINT_KEY, $attempt['fingerprint']);
+      }
+
       $intent = \Drupal::service(
         'marketplace_connect.payment_intent_lifecycle_service'
-      )->verifySuccessfulPayment($order, $attempt);
+      )->verifySuccessfulPayment($verifiedOrder, $attempt);
 
       $client = \Drupal::service(
         'marketplace_connect.stripe_client'
@@ -192,6 +206,12 @@ final class MarketplacePaymentCompletion {
           );
         }
 
+        if ($restore) {
+          $order->setData('stripe_intent', $intentId)
+            ->setData(MarketplacePaymentScope::MANAGED_KEY, TRUE)
+            ->setData(MarketplaceOrderFinancialGuard::FINGERPRINT_KEY, $attempt['fingerprint'])
+            ->save();
+        }
         if (!$payment) {
           $payment = $payments->create([
             'state' => 'completed',
@@ -210,6 +230,11 @@ final class MarketplacePaymentCompletion {
           (int) $attempt['id'],
           $intentId,
         );
+
+        if ($restore) {
+          // Commerce may refresh the just-attached order during payment save.
+          $order = $orders->loadUnchanged($orderId);
+        }
 
         // Reuse Commerce's native paid-balance calculation.
         \Drupal::service(

@@ -84,10 +84,6 @@ final class PaymentCompletionTest extends OrderKernelTestBase {
       'fixture', 'test', new PaymentAllocation('USD', 1000, 0, 0, 100, 900, 1000));
     $attempts = $this->container->get('marketplace_connect.payment_attempt_manager');
     $attempt = $attempts->reserve($plan);
-    $attempts->bindVerifiedIntent((int) $attempt['id'], 'pi_fixture1');
-    $order->setData('stripe_intent', 'pi_fixture1')
-      ->setData('marketplace_payment_managed', TRUE)
-      ->setData('marketplace_payment_fingerprint', $attempt['fingerprint'])->save();
     $this->intent = json_decode($attempt['request_json'], TRUE, flags: JSON_THROW_ON_ERROR) + [
       'object' => 'payment_intent', 'id' => 'pi_fixture1', 'livemode' => FALSE,
       'amount_received' => 1000, 'status' => 'succeeded', 'latest_charge' => 'ch_fixture', 'payment_method' => 'pm_fixture',
@@ -121,14 +117,55 @@ final class PaymentCompletionTest extends OrderKernelTestBase {
     ApiRequestor::setHttpClient($transport);
   }
 
+  private function bindFixture(bool $attach = TRUE): void {
+    $attempts = $this->container->get('marketplace_connect.payment_attempt_manager');
+    $attempt = $attempts->loadOutstanding($this->orderId);
+    $order = Order::load($this->orderId);
+    $attempts->bindVerifiedIntent((int) $attempt['id'], 'pi_fixture1');
+    if (!$attach) {
+      return;
+    }
+    $order->setData('stripe_intent', 'pi_fixture1')
+      ->setData('marketplace_payment_managed', TRUE)
+      ->setData('marketplace_payment_fingerprint', $attempt['fingerprint'])->save();
+  }
+
+  public function testDisabledRoutingPreparingRecovery(): void {
+    $coordinator = $this->container->get('marketplace_connect.payment_coordinator');
+    $this->intent['amount'] = 999;
+    try {
+      $coordinator->recoverPreparing($this->orderId, 'pi_fixture1');
+      self::fail('Accepted a different amount.');
+    }
+    catch (\RuntimeException $e) {
+      self::assertStringContainsString('consistency', $e->getMessage());
+    }
+    $this->intent['amount'] = 1000;
+    $attempt = $coordinator->recoverPreparing($this->orderId, 'pi_fixture1');
+    self::assertSame('active', $attempt['status']);
+    self::assertSame(200, $this->notify());
+    $this->assertSettlement(TRUE);
+  }
+
+  public function testSuccessfulBoundButUnattached(): void {
+    $this->bindFixture(FALSE);
+    $this->intent['transfer_data']['destination'] = 'acct_wrong';
+    self::assertSame(503, $this->notify());
+    self::assertNull(Order::load($this->orderId)->getData('stripe_intent'));
+    $this->intent['transfer_data']['destination'] = 'acct_seller';
+    self::assertSame('complete', $this->gateway->completeOwnedIntent($this->orderId, 'pi_fixture1'));
+    self::assertSame(200, $this->notify());
+    $this->assertSettlement(TRUE);
+  }
+
   protected function tearDown(): void {
     ApiRequestor::setHttpClient(NULL);
     parent::tearDown();
   }
 
-  private function notify(string $type = 'payment_intent.succeeded', ?string $key = NULL, ?int $orderId = NULL, ?MarketplaceStripeGateway $listener = NULL): int {
+  private function notify(string $type = 'payment_intent.succeeded', ?string $key = NULL, ?int $orderId = NULL, ?MarketplaceStripeGateway $listener = NULL, string $intentId = 'pi_fixture1'): int {
     $body = json_encode(['type' => $type, 'object' => 'event', 'id' => 'evt_fixture', 'livemode' => FALSE,
-      'data' => ['object' => ['id' => 'pi_fixture1', 'object' => 'payment_intent',
+      'data' => ['object' => ['id' => $intentId, 'object' => 'payment_intent',
         'metadata' => ['marketplace_order_id' => (string) ($orderId ?? $this->orderId)]]]], JSON_THROW_ON_ERROR);
     $request = Request::create('/', 'POST', content: $body);
     $ts = time();
@@ -169,6 +206,7 @@ final class PaymentCompletionTest extends OrderKernelTestBase {
   }
 
   public function testOverlappingReturnAndNotification(): void {
+    $this->bindFixture();
     // Give the listener its own request-scoped storage and lock owner. Yield
     // exactly when Commerce observes the browser's database semaphore.
     $manager = $this->container->get('entity_type.manager');
@@ -208,6 +246,7 @@ final class PaymentCompletionTest extends OrderKernelTestBase {
   }
 
   public function testReleaseRequiresVerifiedCancellation(): void {
+    $this->bindFixture();
     $service = $this->container->get('marketplace_connect.payment_intent_cancellation_service');
     $this->intent['status'] = 'requires_payment_method';
     $this->intent['amount_received'] = 0;
@@ -227,6 +266,7 @@ final class PaymentCompletionTest extends OrderKernelTestBase {
   }
 
   public function testAmbiguousCreation(): void {
+    $this->bindFixture();
     $this->config('marketplace_connect.settings')->set('gateway_id', 'fixture')
       ->set('payment_routing_enabled', TRUE)->save();
     $gateway = PaymentGateway::load('fixture');
@@ -277,6 +317,7 @@ final class PaymentCompletionTest extends OrderKernelTestBase {
   }
 
   public function testInterruptedCompletion(): void {
+    $this->bindFixture();
     $dispatcher = $this->container->get('event_dispatcher');
     $interrupt = static function (): void {
       throw new \RuntimeException('Simulate local payment insert interruption.');
@@ -291,6 +332,7 @@ final class PaymentCompletionTest extends OrderKernelTestBase {
   }
 
   public function testReconciliationAndRefundPlanning(): void {
+    $this->bindFixture();
     self::assertSame(200, $this->notify());
     $payment = $this->container->get('entity_type.manager')->getStorage('commerce_payment')
       ->loadByProperties(['order_id' => $this->orderId]);
@@ -339,6 +381,7 @@ final class PaymentCompletionTest extends OrderKernelTestBase {
   }
 
   public function testReturnFirst(): void {
+    $this->bindFixture();
     $this->browserReturn();
     self::assertSame(200, $this->notify());
     self::assertSame(200, $this->notify('payment_intent.payment_failed'));
@@ -346,6 +389,7 @@ final class PaymentCompletionTest extends OrderKernelTestBase {
   }
 
   public function testWebhookRecovery(): void {
+    $this->bindFixture();
     self::assertSame(400, $this->notify(key: ''));
     self::assertSame(400, $this->notify(key: 'incorrect'));
     self::assertSame(200, $this->notify(orderId: $this->orderId + 1));
@@ -360,6 +404,7 @@ final class PaymentCompletionTest extends OrderKernelTestBase {
     finally {
       $other->release($name);
     }
+    self::assertSame(200, $this->notify(intentId: 'pi_unrelated'));
     $this->unavailable = TRUE;
     self::assertSame(503, $this->notify());
     $this->unavailable = FALSE;

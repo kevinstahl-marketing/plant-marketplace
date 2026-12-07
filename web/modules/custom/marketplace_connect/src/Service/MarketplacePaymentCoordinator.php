@@ -74,7 +74,7 @@ final class MarketplacePaymentCoordinator {
 
     if (
       !$config->get('enabled') ||
-      !$config->get('payment_routing_enabled') ||
+      ($knownIntentId === NULL && !$config->get('payment_routing_enabled')) ||
       $config->get('mode') !== 'test'
     ) {
       throw new \DomainException(
@@ -117,20 +117,14 @@ final class MarketplacePaymentCoordinator {
       $gatewayId = (string) $order
         ->get('payment_gateway')->target_id;
 
-      $plan = $this->resolver->resolve(
-        $order,
-        $gatewayId,
-      );
-
-      $existing = $this->attempts->loadOutstanding(
-        $orderId,
-      );
-
+      $existing = $this->attempts->loadOutstanding($orderId);
       $intentId = $order->getData('stripe_intent');
-
-      if ($knownIntentId !== NULL && ($existing['status'] ?? NULL) !== 'preparing') {
-        throw new \DomainException('Recovery requires an existing preparing reservation.');
+      if ($knownIntentId !== NULL && (($existing['status'] ?? NULL) !== 'preparing' ||
+        $order->getData(MarketplacePaymentScope::MANAGED_KEY) !== NULL ||
+        $order->getData(MarketplaceOrderFinancialGuard::FINGERPRINT_KEY) !== NULL)) {
+        throw new \DomainException('Recovery requires an unattached preparing reservation.');
       }
+      $plan = $this->resolver->resolve($order, $gatewayId, $knownIntentId !== NULL ? $existing : NULL);
       if ($existing) {
         $this->assertAttemptMatchesPlan($existing, $plan);
 

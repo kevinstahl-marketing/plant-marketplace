@@ -61,7 +61,11 @@ final class StripeReconciliationWorker extends QueueWorkerBase implements Contai
       \Drupal::logger('marketplace_finance')->warning('Reconciliation pending for payment @id (@type).', [
         '@id' => $id, '@type' => get_class($e),
       ]);
-      throw new \Drupal\Core\Queue\DelayedRequeueException(900, 'Payment reconciliation pending.');
+      // Keep the same queue item during the retry window. Once exhausted,
+      // acknowledge it so cron can reach other payments and revisit it later.
+      if (\Drupal::time()->getCurrentTime() < ($data['retry_until'] ?? 0)) {
+        throw new \Drupal\Core\Queue\DelayedRequeueException(300, 'Payment reconciliation pending.');
+      }
     }
   }
 

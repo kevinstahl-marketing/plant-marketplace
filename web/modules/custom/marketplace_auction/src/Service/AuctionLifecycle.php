@@ -61,8 +61,15 @@ final class AuctionLifecycle {
       array_values($closing),
       array_values($opening)
     )) as $id) {
-      $result = $this->processAuction((int) $id);
-      $results[$result]++;
+      try {
+        $result = $this->processAuction((int) $id);
+        $results[$result]++;
+      }
+      catch (\Exception $e) {
+        \Drupal::logger('marketplace_auction')->error('Auction @id could not transition (@type).', [
+          '@id' => $id, '@type' => get_class($e),
+        ]);
+      }
     }
 
     return $results;

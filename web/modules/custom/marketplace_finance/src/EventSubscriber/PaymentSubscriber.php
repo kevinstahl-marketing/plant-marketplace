@@ -67,7 +67,7 @@ final class PaymentSubscriber implements EventSubscriberInterface {
       if ($committed) {
         try {
           $this->queueFactory->get('marketplace_finance_reconciliation')
-            ->createItem(['payment_id' => $id]);
+            ->createItem(['payment_id' => $id, 'retry_until' => \Drupal::time()->getCurrentTime() + 900]);
         }
         catch (\Exception $e) {
           \Drupal::logger('marketplace_finance')->error('Could not queue payment @id. Cron will retry (@type).', [

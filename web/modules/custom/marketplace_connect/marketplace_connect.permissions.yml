@@ -8,3 +8,7 @@ manage own marketplace payment account:
 plan marketplace refunds:
   title: 'Create and withdraw marketplace refund proposals'
   restrict access: true
+
+recover marketplace payments:
+  title: 'Recover and settle independently verified marketplace payments'
+  restrict access: true

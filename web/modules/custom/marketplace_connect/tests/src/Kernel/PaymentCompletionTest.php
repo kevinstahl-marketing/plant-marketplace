@@ -316,6 +316,74 @@ final class PaymentCompletionTest extends OrderKernelTestBase {
     self::assertSame(2, $posts);
   }
 
+  public function testOperatorRecovery(): void {
+    $commands = new \Drupal\marketplace_connect\Drush\Commands\MarketplacePaymentCommands();
+    $this->container->get('current_user')->setAccount(new \Drupal\Core\Session\AnonymousUserSession());
+    $before = $commands->status($this->orderId)->getArrayCopy();
+    self::assertSame('preparing', $before['reservation_state']);
+    try {
+      $commands->recover($this->orderId, 'pi_fixture1');
+      self::fail('Anonymous operator could recover payment.');
+    }
+    catch (\Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException) {
+      self::assertSame($before, $commands->status($this->orderId)->getArrayCopy());
+    }
+    $actor = $this->createUser(['recover marketplace payments']);
+    $this->container->get('current_user')->setAccount($actor);
+    $commands->recover($this->orderId, 'pi_fixture1');
+    $commands->recover($this->orderId, 'pi_fixture1');
+    self::assertSame(1, $commands->status($this->orderId)->getArrayCopy()['payment_count']);
+    $this->assertSettlement(TRUE);
+  }
+
+  public function testReconciliationScanAndRetry(): void {
+    $this->bindFixture();
+    self::assertSame(200, $this->notify());
+    $db = $this->container->get('database');
+    $row = $db->select('commerce_payment', 'p')->fields('p')->execute()->fetchAssoc();
+    $first = (int) $row['payment_id'];
+    unset($row['payment_id']);
+    for ($i = 1; $i <= 50; $i++) {
+      $row['uuid'] = $this->container->get('uuid')->generate();
+      $row['remote_id'] = 'pi_scan' . $i;
+      $last = (int) $db->insert('commerce_payment')->fields($row)->execute();
+    }
+    $queue = \Drupal::queue('marketplace_finance_reconciliation');
+    // Drain the payment insert notification before exercising the cron scan.
+    $queue->deleteItem($queue->claimItem());
+    marketplace_finance_cron();
+    self::assertSame(50, (int) $queue->numberOfItems());
+    $item = $queue->claimItem();
+    self::assertSame($first, $item->data['payment_id']);
+    $worker = $this->container->get('plugin.manager.queue_worker')->createInstance('marketplace_finance_reconciliation');
+    $this->unavailable = TRUE;
+    for ($i = 0; $i < 2; $i++) {
+      try {
+        $worker->processItem($item->data);
+        self::fail('Expected delayed reconciliation.');
+      }
+      catch (\Drupal\Core\Queue\DelayedRequeueException $e) {
+        self::assertSame(300, $e->getDelay());
+      }
+      marketplace_finance_cron();
+      self::assertSame(50, (int) $queue->numberOfItems());
+    }
+    $item->data['retry_until'] = 0;
+    $worker->processItem($item->data);
+    $queue->deleteItem($item);
+    while ($item = $queue->claimItem()) {
+      $queue->deleteItem($item);
+    }
+    marketplace_finance_cron();
+    self::assertSame(1, (int) $queue->numberOfItems());
+    $item = $queue->claimItem();
+    self::assertSame($last, $item->data['payment_id']);
+    $queue->deleteItem($item);
+    marketplace_finance_cron();
+    self::assertSame(0, (int) $queue->numberOfItems());
+    self::assertSame(0, $this->container->get('state')->get('marketplace_finance.scan_cursor'));
+  }
+
   public function testInterruptedCompletion(): void {
     $this->bindFixture();
     $dispatcher = $this->container->get('event_dispatcher');

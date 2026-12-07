@@ -778,6 +778,21 @@ final class BidManagerTest extends KernelTestBase {
       ->getSettlement((int) $this->auction->id());
   }
 
+  public function testBatchContinuesAfterInvalidAuction(): void {
+    $valid = $this->auction->createDuplicate();
+    $valid->set('ends_at', $this->clockTime + 3601);
+    $valid->save();
+    // Simulate a damaged legacy auction with bids but no leading bid.
+    $this->container->get('database')->update('marketplace_auction')
+      ->fields(['bid_count' => 1])->condition('id', $this->auction->id())->execute();
+    $this->clockTime += 3602;
+    $result = $this->container->get('marketplace_auction.lifecycle')->processDueAuctions();
+    self::assertSame(1, $result['closed']);
+    self::assertNull($this->getSettlement());
+    self::assertSame('open', $this->reloadAuction()->get('status')->value);
+    self::assertNotNull($this->container->get('marketplace_auction.settlement_manager')->getSettlement((int) $valid->id()));
+  }
+
   public function testSoldAuctionSettlement(): void {
     $this->configureSoftClose(600);
 

@@ -230,16 +230,38 @@ function marketplace_finance_cron(): void {
     ]
   );
 
-  $query->orderBy('last_observation', 'ASC');
+  // Fingerprints deduplicate unchanged snapshots. Paginate by payment ID
+  // so a run of unchanged or failing payments cannot starve later payments.
+  $state = \Drupal::state();
+  $now = \Drupal::time()->getCurrentTime();
+  if ($state->get('marketplace_finance.scan_after', 0) > $now) {
+    return;
+  }
+  $query->condition('p.payment_id', $state->get('marketplace_finance.scan_cursor', 0), '>');
+  $query->orderBy('p.payment_id', 'ASC');
   $query->range(0, 50);
 
   $queue = \Drupal::queue(
     'marketplace_finance_reconciliation'
   );
 
+  // Drain the previous batch (including leased retries) before starting
+  // another. Payment save events can still enqueue newly changed payments.
+  if ($queue->numberOfItems() > 0) {
+    return;
+  }
+  $scheduled = 0;
+  $cursor = 0;
   foreach ($query->execute() as $row) {
     $queue->createItem([
       'payment_id' => (int) $row->payment_id,
+      'retry_until' => $now + 900,
     ]);
+    $cursor = (int) $row->payment_id;
+    $scheduled++;
+  }
+  $state->set('marketplace_finance.scan_cursor', $scheduled === 50 ? $cursor : 0);
+  if ($scheduled < 50) {
+    $state->set('marketplace_finance.scan_after', $now + 3600);
   }
 }

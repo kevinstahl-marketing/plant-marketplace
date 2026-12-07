@@ -1,5 +1,6 @@
 # Plant Marketplace — Development Handoff
 
+For the Drupal Commerce auction payment milestone, see the [payment reliability handoff](payment-reliability-handoff.md). The storefront notes below describe an earlier checkpoint.
 ## Project
 Drupal 11 marketplace for plants, seeds, fruits, and gardening products.
 

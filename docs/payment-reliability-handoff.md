@@ -1,0 +1,56 @@
+# Auction payment development handoff
+
+## Retained fixtures and evidence
+
+| Order | Purpose | Retained evidence |
+| --- | --- | --- |
+| 3 | Unpaid regression fixture | Keep available for read-only regression checks. |
+| 4 | First settled test payment | Payment 3, reservation 94, agreement 5. Buyer 1500 cents, seller 1350, commission 150, fee 74. Fulfillment, zero balance, matched. |
+| 5 | Verified browser checkout | Auction 11, sold settlement 5, winner 2, agreement 6, payment 4, reservation 111. Merchandise 2498 cents, shipping 1000, buyer 3498, seller 3248, commission 250, fee 121, platform remainder 129. Fulfillment, zero balance, matched. |
+
+The order 5 transfer was independently verified through Stripe CLI during the original test. Its historical snapshot predates the transfer observation fields, so payment-status can show an empty observed transfer. Preserve the original snapshot. The first forwarded delivery returned 400 on a signing-secret mismatch. Two locally signed replays of the genuine success event returned 200 after configuration was corrected, with one payment retained. A genuine forwarded 200 and overlapping browser and webhook requests on independent server connections still require a fresh controlled test.
+
+## Sold auction to checkout
+
+Auction lifecycle processing closes eligible auctions and settlement records the sale. A batch failure is logged against its auction ID and processing continues with other candidates. Inspect persistent failures before retrying. A closed, sold settlement needs an explicit order handoff. In the existing trusted order-management context invoke `marketplace_order.auction_order_manager->createOrder($settlementId)` using the **settlement ID**. The service locks the settlement, validates the closed auction, winner, seller, price and store, and creates or retrieves its mapped Commerce order. The order-ready hook records its financial agreement within the transaction. Use an authorized operator with store reference access if preparing a fixture through a bootstrapped Drupal shell.
+
+Verify the mapping in `marketplace_order_settlement` and the agreement in `marketplace_finance_transaction` for the new order, then hand its checkout URL to the winning buyer. Follow the [fresh-order browser procedure](stripe-connect-checkout.md).
+
+## Interrupted checkout
+
+- A preparing reservation pins the gateway, agreement, allocation and idempotency identity. After a timeout or ambiguous response, retain it. Independently identify the existing test intent from the platform records using its reservation metadata before issuing recovery. Escalate ambiguous or multiple matches.
+- An active reservation identifies a verified intent. A decline can leave the intent awaiting a new payment method. An abandoned session can resume against a reusable intent. An elapsed time alone is insufficient evidence for release.
+- For success, completion verifies gateway ownership, remote charge and financial terms, serializes local completion, and settles the reservation. A bound success on an otherwise unattached draft order can restore the missing attachment. Conflicting markers, changed allocations or a different gateway require investigation.
+- A verified cancellation can release a matching reservation. Processing, uncertain API responses and incomplete verification retain protection. A retry after contention uses the original identity. New payment routing can remain disabled throughout explicit recovery.
+
+## Operator commands
+
+From the DDEV project use the following commands, replacing each shell variable with the independently identified test record.
+
+```sh
+ddev drush marketplace:payment-status "$ORDER_ID" --format=json
+ddev drush marketplace:recover-payment "$ORDER_ID" "$INTENT_ID"
+ddev drush marketplace:payment-status "$ORDER_ID" --format=json
+```
+
+Status reads local records only. Recovery is an explicit local financial mutation and uses Stripe retrievals. It checks the reservation and test gateway, verifies the known intent and records success, releases a verified canceled attempt, or reports the retained state. Compare the resulting reservation, payment count and latest reconciliation. Inspect the marketplace_connect log for order ID, Drupal actor, effective OS UID and outcome. After a transient failure, repeat against the same order and intent.
+
+Grant the restricted Drupal permission `recover marketplace payments` only to a designated active operator. Drush normally boots anonymously. For an authorized deployment, the site owner can map a trusted effective OS UID to the operator's Drupal UID in private site settings, for example `$settings['marketplace_connect.recovery_operators'][1005] = 42;`. These IDs are examples. Check the effective identity inside the Drush container with `ddev exec id -u`. Anyone sharing that OS identity would inherit the mapping. Leave it unmapped on shared shells unless everyone with that access is authorized. This milestone supplies no mapping.
+
+## Reconciliation and queues
+
+Payment saves schedule reconciliation. Cron scans eligible test payments in payment ID order, at most 50 per batch, and resumes after its cursor when the previous queue drains. After the last page it waits an hour before starting a new sweep. A worker failure is logged and retries the same queue item with a five-minute delay inside a fifteen-minute window. An exhausted item leaves the queue and the payment remains eligible for a later scan. A persistent backlog can delay scanning. Monitor queue depth, worker error logs and the latest observation for the affected payment. A matched historic snapshot is evidence as of its observation time. Use the scoped reconciliation procedure in the checkout runbook for a fresh test payment.
+
+## Refund decisions before execution
+
+The local proposal service reserves explicit component amounts against a reconciled, unrefunded test payment and records the actor, reason, request UUID and snapshot. Multiple partial proposals share the original component limits. Withdrawal preserves the audit record. Execution remains disabled.
+
+| Decision | Alternatives and consequence | Recommended decision process |
+| --- | --- | --- |
+| Merchandise, shipping and tax | Line-specific and proportional allocation produce different partial refunds and rounding residuals. Shipping eligibility depends on fulfillment. | Approve line-level rules, a rounding rule for the final partial refund and tax treatment before execution. |
+| Seller reversals and commission | Reversing the full seller share, a proportion, or an explicit concession changes who funds the refund. | Require an explicit balanced allocation and caps against the actual transfer and original commission. |
+| Processing fees | Platform absorption and seller recovery produce different net proceeds. | Agree responsibility for nonreturned fees and record actual fee observations separately. |
+| Disputes and negative balances | Automatic recovery exposes sellers to debits. Platform funding exposes the marketplace to loss. | Define liability, reserves, insufficient-funds handling and escalation with finance before automation. |
+| Authorization and retries | One operator is simpler. Independent approval reduces error on irreversible operations. | Decide approval thresholds and separation of duties. Require durable external operation IDs, same-key retries and reconciliation of ambiguous results before enabling execution. |
+
+The next verification milestone is one explicitly approved fresh checkout with genuine Stripe forwarding, followed by independent-request overlap and unchanged financial counts. Keep transfer observation and refund proposals on isolated fixtures. Routing stays disabled by default.

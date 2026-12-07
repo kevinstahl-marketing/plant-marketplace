@@ -1,58 +1,40 @@
 # Controlled Stripe Connect checkout in DDEV
 
-Order **5** is an unpaid order for buyer **2**, created through the auction order manager from sold settlement **5** (auction **11**), with agreement **6**. Merchandise is $24.98, the merchandise commission is $2.50, and seller merchandise proceeds are $22.48. Checkout can add shipping or tax. Keep orders 3 and 4 out of this browser test.
+Order **5 is paid and reconciled**. Preserve it, paid order 4 and unpaid regression order 3. Every new browser test needs a fresh sold auction and an unpaid order belonging to its winner. Record the auction, settlement, agreement, buyer and order IDs before starting. See the [payment handoff](payment-reliability-handoff.md) for order creation and recovery.
 
-## Prepare the test endpoint
+## Prepare a fresh checkout
 
-1. In WSL, start a Stripe CLI listener authenticated to the same **test platform account** as the marketplace gateway. Keep it running through return and reconciliation.
+1. Use an isolated DDEV test environment with a test platform and onboarded test seller. Set the shell variable `ORDER_ID` to the new numeric Commerce order ID. Run `ddev drush marketplace:payment-status "$ORDER_ID" --format=json`. Expect a draft order with zero payments. Check the sale price, commission agreement and expected seller proceeds.
+2. Start the listener for that same test platform in a private terminal. Keep its signing secret out of logs, tickets and Git.
 
    ```sh
    stripe listen --events payment_intent.succeeded --forward-to https://plant-marketplace.ddev.site/payment/notify/marketplace_stripe_test
    ```
 
-2. In the existing ignored `web/sites/default/settings.local.php`, add the following temporary PHP statements. Enter the listener's signing secret privately in place of the placeholder. Preserve the existing settings. Use the CLI listener secret for CLI forwarding. A Dashboard endpoint has its own signing secret.
-
-   ```php
-   $config['marketplace_connect.settings']['gateway_id'] = 'marketplace_stripe_test';
-   $config['marketplace_connect.settings']['payment_routing_enabled'] = TRUE;
-   $config['commerce_payment.commerce_payment_gateway.marketplace_stripe_test']['status'] = TRUE;
-   $config['commerce_payment.commerce_payment_gateway.marketplace_stripe_test']['configuration']['webhook_signing_secret'] = 'REPLACE_PRIVATELY';
-   ```
-
-3. Run `ddev drush cr`. Run the following read-only preflight from the repository root. Expect a single gateway, test mode, and a configured signing secret.
+3. Have the environment owner supply the current listener signing secret to the marketplace gateway through the private configuration mechanism. For the isolated checkout window, the effective marketplace gateway ID must be `marketplace_stripe_test`, routing enabled and that gateway active in test mode. Keep shared and exported routing defaults disabled. If the isolated configuration is unavailable, stop here.
+4. After any scoped configuration change, rebuild caches. Substitute the fresh order ID for `12345` in this preflight. Expect only the marketplace gateway, in test mode, with a configured signing secret.
 
    ```sh
-   ddev drush php:eval '$m=\Drupal::entityTypeManager(); $o=$m->getStorage("commerce_order")->load(5); foreach ($m->getStorage("commerce_payment_gateway")->loadMultipleForOrder($o) as $g) { $p=$g->getPlugin(); echo $g->id()." ".$p->getMode()." signed=".(int)(bool)$p->getWebhookSigningSecret().PHP_EOL; }'
+   ddev drush cr
+   ddev drush php:eval '$m=\Drupal::entityTypeManager(); $o=$m->getStorage("commerce_order")->load(12345); foreach ($m->getStorage("commerce_payment_gateway")->loadMultipleForOrder($o) as $g) { $p=$g->getPlugin(); echo $g->id()." ".$p->getMode()." signed=".(int)(bool)$p->getWebhookSigningSecret().PHP_EOL; }'
    ```
 
-## Browser and approval point
+## Browser verification
 
-1. Sign in as user 2 at `https://plant-marketplace.ddev.site`. Open `/checkout/5` directly. Auction orders use the settlement winner's checkout access.
-2. Enter a test shipping address and select an offered shipping rate if required. Choose the card option. Continue to review. Check the merchandise amount, shipping, tax and total. Refresh review once.
-3. Run the following read-only check. Expect exactly one active reservation, with the same intent before and after refresh. Buyer total is in cents. Seller proceeds should equal 2248 cents plus seller shipping. The commission should remain 250 cents.
+1. Sign in as the settlement winner at `https://plant-marketplace.ddev.site`. Open `/checkout/<ORDER_ID>`. Enter a test shipping address, select shipping and the card option, and continue to review. Check merchandise, shipping, tax, commission and seller proceeds against this order's agreement.
+2. Run the following command before and after refreshing review. Substitute the same fresh order ID. Expect one active reservation with the same intent and amounts both times.
 
    ```sh
-   ddev drush sql:query 'SELECT id, status, gateway_id, payment_intent_id, buyer_total, seller_proceeds FROM marketplace_connect_payment_attempt WHERE order_id=5'
+   ddev drush sql:query 'SELECT id, status, gateway_id, payment_intent_id, buyer_total, seller_proceeds FROM marketplace_connect_payment_attempt WHERE order_id=12345'
    ```
 
-4. **Stop before submitting payment and obtain explicit approval for order 5 and the displayed total.** If review is blocked or totals differ, leave the order and reservation intact for investigation.
-5. After approval, use test card `4242 4242 4242 4242`, a future expiry, any three-digit CVC, and a test billing postal code. Submit **once**. Expect the native checkout completion page. Record the event ID and the listener's HTTP result. A 503 requests retry. If the browser fails after confirmation, inspect the existing intent and payment before taking another action.
+3. **Stop before confirming payment. Obtain explicit approval for this order and the displayed total.** After approval, use test card `4242 4242 4242 4242`, future expiry, three-digit CVC and test billing postal code. Submit once. Record the native checkout result, genuine event ID and listener HTTP response. Keep the return URL private. If confirmation is ambiguous, use the recovery procedure before retrying.
+4. Run `ddev drush marketplace:payment-status "$ORDER_ID" --format=json`. Verify fulfillment, one completed payment, a settled reservation and zero balance. To check payment state and balance directly, substitute the fresh order ID below.
 
-## Verify the result
+   ```sh
+   ddev drush php:eval '$m=\Drupal::entityTypeManager(); $o=$m->getStorage("commerce_order")->loadUnchanged(12345); echo $o->getBalance().PHP_EOL; foreach ($m->getStorage("commerce_payment")->loadMultipleByOrder($o) as $p) {echo $p->id()." ".$p->getState()->getId()." ".$p->getAmount().PHP_EOL;}'
+   ```
 
-- Refresh the completion page and revisit the original browser return in the buyer session. Treat return URLs as sensitive. With a registered test webhook endpoint, resend the **same** success event using Stripe's delivery history. A CLI-forwarded listener is local and does not have a Dashboard resend button. Do not substitute a newly triggered payment event for a replay.
-- Verify exactly one completed Commerce payment, a settled reservation, fulfillment and zero balance.
-
-  ```sh
-  ddev drush php:eval '$m=\Drupal::entityTypeManager(); $o=$m->getStorage("commerce_order")->loadUnchanged(5); echo $o->getState()->getId()." ".$o->getBalance().PHP_EOL; foreach ($m->getStorage("commerce_payment")->loadMultipleByOrder($o) as $p) {echo $p->id()." ".$p->getState()->getId()." ".$p->getAmount()." ".$p->getPaymentGatewayId().PHP_EOL;}'
-  ddev drush sql:query 'SELECT id, status, buyer_total, seller_proceeds FROM marketplace_connect_payment_attempt WHERE order_id=5'
-  ```
-
-- In Stripe test mode, verify the charge, seller destination, transfer amount, and fee on the balance transaction. Run the existing reconciliation worker and check the latest snapshot for agreement 6. Expect `matched` and `livemode=0`.
-
-  ```sh
-  ddev drush queue:run marketplace_finance_reconciliation
-  ddev drush sql:query 'SELECT commerce_payment_id, stripe_received, stripe_fee, reconciliation_status, livemode FROM marketplace_finance_payment_snapshot WHERE transaction_id=6 ORDER BY id DESC LIMIT 1'
-  ```
-
-- After completing verification, stop the listener, remove the four temporary override statements, and run `ddev drush cr`. Retain the order, reservation, payment, transfer and reconciliation records. If a delivery is still pending, keep its identifiers and restore the same test endpoint configuration for retry.
+5. In the test platform's records verify the charge, destination, actual transfer and processing fee. To take a scoped reconciliation observation, substitute the **new Commerce payment ID** in `ddev drush php:eval '\Drupal::service("marketplace_finance.stripe_reconciliation")->reconcile(12345);'`. Run payment-status again. Expect matched reconciliation and observed transfer and fee equal to Stripe's amounts.
+6. Check the genuine forwarded delivery returned HTTP 200. A 400 requires checking the endpoint and listener secret. For a retryable 503, retain the original event for redelivery. Where a registered test endpoint supports redelivery, resend that same event and revisit the buyer return. Check the payment ID and settled reservation remain identical. Record locally signed replays separately from Stripe-originated deliveries.
+7. Stop the listener, remove the temporary isolated overrides and rebuild caches. Retain the new financial records and any pending delivery IDs. A successful browser return alone leaves genuine webhook delivery unverified.

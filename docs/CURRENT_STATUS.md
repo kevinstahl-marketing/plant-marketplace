@@ -1,6 +1,11 @@
 # Plant Marketplace — Development Handoff
 
-For the Drupal Commerce auction payment milestone, see the [payment reliability handoff](payment-reliability-handoff.md). The storefront notes below describe an earlier checkpoint.
+## Drupal Commerce auction payments
+
+Order 5 remains the verified browser payment. Order 6 is the fresh unpaid closure fixture for buyer 6. Its $25.00 sale carries a $2.50 commission. Review should show $35.00 with the $10.00 test shipping rate. Routing defaults remain disabled. Genuine Stripe-forwarded delivery, a reconciled transfer observation on the fresh order, and overlap on independent requests require verification before closure. Refund execution remains disabled. The next milestone is controlled payment acceptance. See the [authoritative payment handoff](payment-reliability-handoff.md).
+
+## Earlier storefront checkpoint
+
 ## Project
 Drupal 11 marketplace for plants, seeds, fruits, and gardening products.
 

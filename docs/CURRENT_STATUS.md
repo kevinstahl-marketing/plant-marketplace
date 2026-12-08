@@ -2,7 +2,7 @@
 
 ## Drupal Commerce auction payments
 
-Order 5 remains the verified browser payment. Order 6 is the fresh unpaid closure fixture for buyer 6. Its $25.00 sale carries a $2.50 commission. Review should show $35.00 with the $10.00 test shipping rate. Routing defaults remain disabled. Genuine Stripe-forwarded delivery, a reconciled transfer observation on the fresh order, and overlap on independent requests require verification before closure. Refund execution remains disabled. The next milestone is controlled payment acceptance. See the [authoritative payment handoff](payment-reliability-handoff.md).
+Order 5 remains the verified Connect browser payment. Order 6 subsequently completed through native Stripe in test mode with routing disabled. Payment 5 captured $35.00. The charge has no destination transfer and the order has no marketplace reservation. Preserve both orders. The next milestone requires a fresh unpaid fixture, verified marketplace-only gateway selection, genuine forwarded delivery, reconciled transfer evidence and independent overlapping completion requests. Refund execution remains disabled. See the [authoritative payment handoff](payment-reliability-handoff.md).
 
 ## Earlier storefront checkpoint
 

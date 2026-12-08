@@ -1,6 +1,6 @@
 # Controlled Stripe Connect checkout in DDEV
 
-Order **5 is paid and reconciled**. Preserve it, paid order 4 and unpaid regression order 3. Every new browser test needs a fresh sold auction and an unpaid order belonging to its winner. Record the auction, settlement, agreement, buyer and order IDs before starting. See the [payment handoff](payment-reliability-handoff.md) for order creation and recovery.
+Order **5 is paid and reconciled**. Order **6** is also paid through native Stripe. Preserve both, paid order 4 and unpaid regression order 3. Every new browser test needs a fresh sold auction and an unpaid order belonging to its winner. Record the auction, settlement, agreement, buyer and order IDs before starting. See the [payment handoff](payment-reliability-handoff.md) for order creation and recovery.
 
 ## Prepare a fresh checkout
 

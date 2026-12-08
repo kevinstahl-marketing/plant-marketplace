@@ -57,7 +57,7 @@ final class PaymentCompletionTest extends OrderKernelTestBase {
     $gateway = PaymentGateway::create([
       'id' => 'fixture', 'label' => 'Fixture', 'plugin' => 'marketplace_stripe',
       'status' => FALSE, 'configuration' => [
-        'mode' => 'test', 'secret_key' => 'sk_test_fixture',
+        'mode' => 'test', 'secret_key' => 'sk_test_fixture', 'publishable_key' => 'pk_test_fixture',
         'webhook_signing_secret' => $this->secret,
       ],
     ]);
@@ -128,6 +128,97 @@ final class PaymentCompletionTest extends OrderKernelTestBase {
     $order->setData('stripe_intent', 'pi_fixture1')
       ->setData('marketplace_payment_managed', TRUE)
       ->setData('marketplace_payment_fingerprint', $attempt['fingerprint'])->save();
+  }
+
+  public function testAuctionGatewaySelectionAndStaleInitiation(): void {
+    $native = PaymentGateway::create(['id' => 'native', 'label' => 'Native', 'plugin' => 'stripe_payment_element',
+      'status' => TRUE, 'configuration' => ['mode' => 'test', 'secret_key' => 'sk_test_fixture']]);
+    $native->save();
+    $order = Order::load($this->orderId);
+    $ordinary = Order::create(['type' => 'default', 'store_id' => $this->store]);
+    $storage = $this->container->get('entity_type.manager')->getStorage('commerce_payment_gateway');
+    $offered = static fn ($o) => array_keys($storage->loadMultipleForOrder($o));
+    self::assertSame([], $offered($order));
+    self::assertContains('native', $offered($ordinary));
+    $settings = $this->config('marketplace_connect.settings');
+    $settings->set('payment_routing_enabled', TRUE)->set('gateway_id', 'fixture')->save();
+    self::assertSame([], $offered($order));
+    $gateway = PaymentGateway::load('fixture');
+    $gateway->enable()->save();
+    self::assertSame(['fixture'], $offered($order));
+    $config = $gateway->getPluginConfiguration();
+    $config['webhook_signing_secret'] = '';
+    $gateway->setPluginConfiguration($config)->save();
+    self::assertSame([], $offered($order));
+    self::assertContains('native', $offered($ordinary));
+
+    $dispatcher = $this->container->get('event_dispatcher');
+    foreach ([TRUE, FALSE] as $routing) {
+      $settings->set('payment_routing_enabled', $routing)->save();
+      $event = new \Drupal\commerce_stripe\Event\PaymentIntentCreateEvent($ordinary, []);
+      $dispatcher->dispatch($event, \Drupal\commerce_stripe\Event\StripeEvents::PAYMENT_INTENT_CREATE);
+      try {
+        $dispatcher->dispatch(new \Drupal\commerce_stripe\Event\PaymentIntentCreateEvent($order, []),
+          \Drupal\commerce_stripe\Event\StripeEvents::PAYMENT_INTENT_CREATE);
+        self::fail('Native auction intent creation was accepted.');
+      }
+      catch (\DomainException $e) {
+        self::assertStringContainsString('require the marketplace', $e->getMessage());
+      }
+    }
+    // A stale checkout may still hold the previously selected ordinary gateway.
+    $order->set('payment_gateway', $native)->setData('stripe_intent', 'pi_stale');
+    $flow = $order->get('checkout_flow')->entity->getPlugin()->setOrder($order);
+    $form = ['actions' => ['next' => []]];
+    $pane = $flow->getPane('stripe_review')->buildPaneForm([], new \Drupal\Core\Form\FormState(), $form);
+    self::assertArrayHasKey('marketplace_payment_notice', $pane);
+    self::assertTrue($form['actions']['next']['#disabled']);
+    self::assertArrayNotHasKey('#attached', $pane);
+
+    $payment = \Drupal\commerce_payment\Entity\Payment::create(['order_id' => $order->id(),
+      'amount' => $order->getBalance(), 'payment_gateway' => 'native']);
+    $this->expectException(\Drupal\commerce_payment\Exception\PaymentGatewayException::class);
+    $native->getPlugin()->createPayment($payment);
+  }
+
+  public function testNativeInFlightSettlement(): void {
+    $gateway = PaymentGateway::create(['id' => 'native', 'label' => 'Native', 'plugin' => 'stripe_payment_element',
+      'status' => TRUE, 'configuration' => ['mode' => 'test', 'secret_key' => 'sk_test_fixture']]);
+    $gateway->save();
+    $item = OrderItem::create(['type' => 'auction_purchase', 'quantity' => 1, 'unit_price' => new Price('10', 'USD')]);
+    $item->save();
+    $order = Order::create(['type' => 'auction_order', 'store_id' => $this->store, 'uid' => $this->createUser(),
+      'order_items' => [$item], 'checkout_flow' => 'default', 'checkout_step' => 'review']);
+    $order->set('payment_gateway', $gateway)->setData('stripe_intent', 'pi_legacy')->save();
+    $method = \Drupal\commerce_payment\Entity\PaymentMethod::create(['type' => 'stripe_default',
+      'payment_gateway' => 'native', 'remote_id' => 'pm_fixture', 'uid' => $order->getCustomerId()]);
+    $method->save();
+    $payment = \Drupal\commerce_payment\Entity\Payment::create(['order_id' => $order->id(),
+      'payment_gateway' => 'native', 'amount' => $order->getBalance(), 'payment_method' => $method]);
+    $intent = ['id' => 'pi_legacy', 'object' => 'payment_intent', 'amount' => 1000, 'amount_received' => 1000,
+      'currency' => 'usd', 'livemode' => FALSE, 'capture_method' => 'automatic', 'latest_charge' => 'ch_fixture',
+      'metadata' => ['order_id' => (string) $order->id()], 'status' => 'requires_confirmation'];
+    $transport = $this->createMock(ClientInterface::class);
+    $transport->method('request')->willReturnCallback(function ($verb, $url, $headers, $params) use (&$intent) {
+      self::assertSame('/v1/payment_intents/pi_legacy', parse_url($url, PHP_URL_PATH));
+      if ($verb !== 'get') {
+        self::assertSame('post', $verb);
+        self::assertSame(['metadata'], array_keys($params));
+      }
+      return [json_encode($intent, JSON_THROW_ON_ERROR), 200, []];
+    });
+    ApiRequestor::setHttpClient($transport);
+    try {
+      $gateway->getPlugin()->createPayment($payment);
+      self::fail('Native settlement tried to initiate confirmation.');
+    }
+    catch (\Drupal\commerce_payment\Exception\PaymentGatewayException $e) {
+      self::assertTrue($payment->isNew());
+    }
+    $intent['status'] = 'succeeded';
+    $gateway->getPlugin()->createPayment($payment);
+    self::assertSame('completed', $payment->getState()->getId());
+    self::assertSame('pi_legacy', $payment->getRemoteId());
   }
 
   public function testDisabledRoutingPreparingRecovery(): void {

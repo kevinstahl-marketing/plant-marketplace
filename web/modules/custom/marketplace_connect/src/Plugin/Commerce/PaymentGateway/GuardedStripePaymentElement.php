@@ -16,24 +16,56 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class GuardedStripePaymentElement extends StripePaymentElement {
 
+  private ?OrderInterface $settlingOrder = NULL;
+
   public function createPayment(PaymentInterface $payment, $capture = TRUE): void {
-    if (\Drupal::service('marketplace_connect.payment_scope')->requiresProtection($payment->getOrder())) {
+    $scope = \Drupal::service('marketplace_connect.payment_scope');
+    $order = $payment->getOrder();
+    if (!$scope->requiresProtection($order)) {
+      parent::createPayment($payment, $capture);
+      return;
+    }
+    if (!$scope->ownsNativeIntent($order, $this->parentEntity->id(), $order->getData('stripe_intent')) ||
+      $payment->getPaymentGatewayId() !== $this->parentEntity->id() ||
+      !$payment->getAmount()->equals($order->getBalance())) {
       throw new PaymentGatewayException('Auction payments require the marketplace payment gateway.');
     }
-    parent::createPayment($payment, $capture);
+    // Validate the exact response Commerce uses before its auto-confirm branch.
+    $this->settlingOrder = $order;
+    try {
+      parent::createPayment($payment, $capture);
+    }
+    finally {
+      $this->settlingOrder = NULL;
+    }
+  }
+
+  protected function getStripePaymentIntent(string $payment_intent_id): ?PaymentIntent {
+    $intent = parent::getStripePaymentIntent($payment_intent_id);
+    if ($this->settlingOrder && $intent) {
+      if ($intent->id !== $payment_intent_id) {
+        throw new PaymentGatewayException('Unexpected auction payment intent.');
+      }
+      \Drupal::service('marketplace_connect.payment_scope')
+        ->assertNativeSettlement($this->settlingOrder, $intent, $this->getMode());
+    }
+    return $intent;
   }
 
   public function onReturn(OrderInterface $order, Request $request): void {
-    if (\Drupal::service('marketplace_connect.payment_scope')->requiresProtection($order)) {
+    $scope = \Drupal::service('marketplace_connect.payment_scope');
+    if ($scope->requiresProtection($order) &&
+      !$scope->ownsNativeIntent($order, $this->parentEntity->id(), $request->query->getString('payment_intent'))) {
       throw new PaymentGatewayException('Auction payments require the marketplace payment gateway.');
     }
     parent::onReturn($order, $request);
   }
 
   protected function handlePaymentIntent(OrderInterface $order, PaymentIntent $payment_intent): void {
+    $scope = \Drupal::service('marketplace_connect.payment_scope');
     // Native webhooks reload the order under lock before invoking this method.
     if ($order->get('payment_gateway')->target_id !== $this->parentEntity->id() ||
-      \Drupal::service('marketplace_connect.payment_scope')->requiresProtection($order)) {
+      ($scope->requiresProtection($order) && !$scope->ownsNativeIntent($order, $this->parentEntity->id(), $payment_intent->id))) {
       throw new PaymentGatewayException('The order requires a different payment gateway.');
     }
     parent::handlePaymentIntent($order, $payment_intent);
@@ -59,8 +91,9 @@ final class GuardedStripePaymentElement extends StripePaymentElement {
     if ($webhook_event->type === Event::PAYMENT_INTENT_SUCCEEDED) {
       $orderId = $object->metadata['order_id'] ?? NULL;
       $order = $orderId ? $this->entityTypeManager->getStorage('commerce_order')->load($orderId) : NULL;
+      $scope = \Drupal::service('marketplace_connect.payment_scope');
       if ($order && ($order->get('payment_gateway')->target_id !== $this->parentEntity->id() ||
-        \Drupal::service('marketplace_connect.payment_scope')->requiresProtection($order))) {
+        ($scope->requiresProtection($order) && !$scope->ownsNativeIntent($order, $this->parentEntity->id(), $intentId)))) {
         return $this->skipEvent($webhook_event_id);
       }
     }

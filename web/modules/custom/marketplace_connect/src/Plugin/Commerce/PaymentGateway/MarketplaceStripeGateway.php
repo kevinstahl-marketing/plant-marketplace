@@ -60,24 +60,23 @@ final class MarketplaceStripeGateway extends StripePaymentElement {
     throw new PaymentGatewayException('Marketplace intent requires order verification.');
   }
 
+  public function isAvailableForCheckout(): bool {
+    $settings = \Drupal::config('marketplace_connect.settings');
+    return $settings->get('enabled') && $settings->get('payment_routing_enabled') &&
+      $settings->get('mode') === 'test' && $this->getMode() === 'test' &&
+      $this->parentEntity->status() && $this->parentEntity->id() === $settings->get('gateway_id') &&
+      str_starts_with($this->getPublishableKey(), 'pk_test_') &&
+      preg_match('/^(?:sk|rk)_test_/', $this->getSecretKey()) &&
+      $this->getWebhookSigningSecret() !== '';
+  }
+
   public function createPaymentIntent(
     OrderInterface $order,
     $intent_attributes = [],
     ?PaymentInterface $payment = NULL,
   ): PaymentIntent {
-    $settings = \Drupal::config(
-      'marketplace_connect.settings'
-    );
-
     if (
-      !$settings->get('enabled') ||
-      !$settings->get('payment_routing_enabled') ||
-      $settings->get('mode') !== 'test' ||
-      $this->getMode() !== 'test' ||
-      !$this->parentEntity ||
-      !$this->parentEntity->status() ||
-      $this->parentEntity->id() !==
-        $settings->get('gateway_id') ||
+      !$this->isAvailableForCheckout() ||
       $order->isNew() ||
       $order->bundle() !== 'auction_order' ||
       $order->get('payment_gateway')->target_id !==

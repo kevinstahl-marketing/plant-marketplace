@@ -100,7 +100,7 @@ final class PaymentAttemptExecutor {
       );
     }
 
-    $client = $knownIntentId === NULL ? $this->clientProvider->getClient()
+    $client = $knownIntentId === NULL ? $this->clientProvider->getCheckoutClient($attempt['gateway_id'])
       : $this->clientProvider->getSettlementClient($attempt['gateway_id']);
 
     $account = $client->accounts->retrieve();

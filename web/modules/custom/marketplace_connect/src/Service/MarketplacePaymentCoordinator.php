@@ -117,6 +117,13 @@ final class MarketplacePaymentCoordinator {
       $gatewayId = (string) $order
         ->get('payment_gateway')->target_id;
 
+      if ($knownIntentId === NULL) {
+        $plugin = $order->get('payment_gateway')->entity?->getPlugin();
+        if (!$plugin instanceof \Drupal\marketplace_connect\Plugin\Commerce\PaymentGateway\MarketplaceStripeGateway ||
+          !$plugin->isAvailableForCheckout()) {
+          throw new \DomainException('Marketplace payment coordination is unavailable.');
+        }
+      }
       $existing = $this->attempts->loadOutstanding($orderId);
       $intentId = $order->getData('stripe_intent');
       if ($knownIntentId !== NULL && (($existing['status'] ?? NULL) !== 'preparing' ||

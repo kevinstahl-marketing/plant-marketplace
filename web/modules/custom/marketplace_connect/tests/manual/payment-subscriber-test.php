@@ -53,24 +53,19 @@ $dispatch = static function (array $attributes) use (
   return $event->getIntentAttributes();
 };
 
-if ($dispatch($base) !== $base) {
-  throw new \RuntimeException('Disabled routing altered payment.');
-}
-
-echo "PASS: Disabled routing\n";
-
-$settings = $config->getRawData();
-$settings['payment_routing_enabled'] = TRUE;
-$config->setModuleOverride($settings);
-
-try {
-  $dispatch($base);
-}
-catch (\DomainException $e) {
-  if ($e->getMessage() !== 'Auction payments require the marketplace payment gateway.') {
-    throw $e;
+foreach ([FALSE, TRUE] as $enabled) {
+  $settings = $config->getRawData();
+  $settings['payment_routing_enabled'] = $enabled;
+  $config->setModuleOverride($settings);
+  try {
+    $dispatch($base);
   }
-  echo "PASS: Native intent creation blocked for routed auction.\n";
-  return;
+  catch (\DomainException $e) {
+    if ($e->getMessage() !== 'Auction payments require the marketplace payment gateway.') {
+      throw $e;
+    }
+    continue;
+  }
+  throw new \RuntimeException('Native Stripe accepted an auction intent.');
 }
-throw new \RuntimeException('Native Stripe accepted a routed auction.');
+echo "PASS: Native intent creation blocked with routing both disabled and enabled.\n";

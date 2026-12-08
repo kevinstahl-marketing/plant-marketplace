@@ -18,32 +18,16 @@ final class MarketplaceStripeReview extends StripeReview {
     FormStateInterface $form_state,
     array &$complete_form,
   ): array {
-    $settings = \Drupal::config(
-      'marketplace_connect.settings'
-    );
-
     $gateway = $this->order
       ->get('payment_gateway')->entity;
 
     $plugin = $gateway?->getPlugin();
 
-    $managed = $this->order->getData(
-      'marketplace_payment_managed'
-    ) === TRUE;
-
-    $marketplaceOrder =
-      $this->order->bundle() === 'auction_order' &&
-      (
-        $managed ||
-        $settings->get('payment_routing_enabled') ||
-        $plugin instanceof MarketplaceStripeGateway
-      );
-
     if ($plugin instanceof MarketplaceStripeGateway && $this->order->bundle() !== 'auction_order') {
       return $this->blockMarketplacePayment($pane_form, $complete_form);
     }
 
-    if (!$marketplaceOrder) {
+    if ($this->order->bundle() !== 'auction_order') {
       return parent::buildPaneForm(
         $pane_form,
         $form_state,
@@ -52,15 +36,8 @@ final class MarketplaceStripeReview extends StripeReview {
     }
 
     if (
-      !$settings->get('enabled') ||
-      !$settings->get('payment_routing_enabled') ||
-      $settings->get('mode') !== 'test' ||
-      !$gateway ||
-      !$gateway->status() ||
       !$plugin instanceof MarketplaceStripeGateway ||
-      $plugin->getMode() !== 'test' ||
-      !str_starts_with($plugin->getPublishableKey(), 'pk_test_') ||
-      $gateway->id() !== $settings->get('gateway_id') ||
+      !$plugin->isAvailableForCheckout() ||
       !$this->order->get('payment_method')->isEmpty()
     ) {
       return $this->blockMarketplacePayment(

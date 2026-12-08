@@ -88,6 +88,16 @@ final class StripeClientProvider {
     ]);
   }
 
+  public function getCheckoutClient(string $gatewayId): StripeClient {
+    $gateway = $this->entityTypeManager->getStorage('commerce_payment_gateway')->load($gatewayId);
+    $plugin = $gateway?->getPlugin();
+    if (!$plugin instanceof \Drupal\marketplace_connect\Plugin\Commerce\PaymentGateway\MarketplaceStripeGateway ||
+      !$plugin->isAvailableForCheckout()) {
+      throw new \DomainException('Marketplace payment creation is unavailable.');
+    }
+    return $this->getSettlementClient($gatewayId);
+  }
+
   public function getPlatformAccount(): \Stripe\Account {
     $account = $this->getClient()->accounts->retrieve();
 

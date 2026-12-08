@@ -40,8 +40,6 @@ services:
 
   marketplace_connect.payment_subscriber:
     class: Drupal\marketplace_connect\EventSubscriber\MarketplacePaymentSubscriber
-    arguments:
-      - '@config.factory'
     tags:
       - { name: event_subscriber }
 
@@ -74,7 +72,8 @@ services:
   marketplace_connect.payment_scope:
     class: Drupal\marketplace_connect\Service\MarketplacePaymentScope
     arguments:
-      - '@config.factory'
+      - '@entity_type.manager'
+      - '@marketplace_connect.payment_attempt_manager'
 
   marketplace_connect.payment_allocation_fingerprint:
     class: Drupal\marketplace_connect\Service\PaymentAllocationFingerprint

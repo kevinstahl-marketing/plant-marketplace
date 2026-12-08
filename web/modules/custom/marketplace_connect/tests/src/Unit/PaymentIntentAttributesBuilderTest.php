@@ -9,12 +9,12 @@ use Drupal\marketplace_connect\ValueObject\PaymentRoutingPlan;
 use Drupal\marketplace_finance\ValueObject\PaymentAllocation;
 use Drupal\Tests\UnitTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Tests translation of marketplace allocations into Stripe attributes.
- *
- * @group marketplace_connect
  */
+#[Group('marketplace_connect')]
 final class PaymentIntentAttributesBuilderTest extends UnitTestCase {
 
   #[DataProvider('allocationCases')]

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\marketplace_finance\Plugin\QueueWorker;
 
-use Drupal\Core\Annotation\QueueWorker;
+use Drupal\Core\Queue\Attribute\QueueWorker;
 use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
 use Drupal\Core\Queue\QueueWorkerBase;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
@@ -13,13 +13,12 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
  * Reconciles auction payments against Stripe.
- *
- * @QueueWorker(
- *   id = "marketplace_finance_reconciliation",
- *   title = @Translation("Marketplace Stripe reconciliation"),
- *   cron = {"time" = 30}
- * )
  */
+#[QueueWorker(
+  id: 'marketplace_finance_reconciliation',
+  title: new TranslatableMarkup('Marketplace Stripe reconciliation'),
+  cron: ['time' => 30],
+)]
 final class StripeReconciliationWorker extends QueueWorkerBase implements ContainerFactoryPluginInterface {
 
   public function __construct(

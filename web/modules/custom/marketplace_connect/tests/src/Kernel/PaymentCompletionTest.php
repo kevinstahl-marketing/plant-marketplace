@@ -15,12 +15,12 @@ use Drupal\Tests\commerce_order\Kernel\OrderKernelTestBase;
 use Stripe\ApiRequestor;
 use Stripe\HttpClient\ClientInterface;
 use Symfony\Component\HttpFoundation\Request;
+use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Exercises real Commerce entities and locks with an in-memory Stripe transport.
- *
- * @group marketplace_connect
  */
+#[Group('marketplace_connect')]
 #[\PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses]
 #[\PHPUnit\Framework\Attributes\PreserveGlobalState(FALSE)]
 final class PaymentCompletionTest extends OrderKernelTestBase {

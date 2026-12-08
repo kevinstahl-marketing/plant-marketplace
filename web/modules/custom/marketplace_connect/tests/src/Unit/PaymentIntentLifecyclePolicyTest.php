@@ -8,12 +8,12 @@ use Drupal\Tests\UnitTestCase;
 use Drupal\marketplace_connect\Enum\PaymentIntentAction;
 use Drupal\marketplace_connect\Service\PaymentIntentLifecyclePolicy;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Tests conservative payment lifecycle decisions.
- *
- * @group marketplace_connect
  */
+#[Group('marketplace_connect')]
 final class PaymentIntentLifecyclePolicyTest extends UnitTestCase {
 
   #[DataProvider('cases')]

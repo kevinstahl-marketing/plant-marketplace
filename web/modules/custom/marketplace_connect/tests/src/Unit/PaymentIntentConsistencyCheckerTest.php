@@ -7,12 +7,12 @@ namespace Drupal\Tests\marketplace_connect\Unit;
 use Drupal\Tests\UnitTestCase;
 use Drupal\marketplace_connect\Service\PaymentIntentConsistencyChecker;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Tests detection of inconsistent Stripe payment instructions.
- *
- * @group marketplace_connect
  */
+#[Group('marketplace_connect')]
 final class PaymentIntentConsistencyCheckerTest extends UnitTestCase {
 
   #[DataProvider('cases')]

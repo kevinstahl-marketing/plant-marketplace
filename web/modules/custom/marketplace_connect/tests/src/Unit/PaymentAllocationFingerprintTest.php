@@ -7,12 +7,12 @@ namespace Drupal\Tests\marketplace_connect\Unit;
 use Drupal\Tests\UnitTestCase;
 use Drupal\marketplace_connect\Service\PaymentAllocationFingerprint;
 use Drupal\marketplace_finance\ValueObject\PaymentAllocation;
+use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Tests deterministic financial allocation fingerprints.
- *
- * @group marketplace_connect
  */
+#[Group('marketplace_connect')]
 final class PaymentAllocationFingerprintTest extends UnitTestCase {
 
   public function testIdenticalAllocations(): void {

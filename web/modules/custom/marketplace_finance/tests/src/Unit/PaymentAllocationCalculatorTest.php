@@ -7,12 +7,12 @@ namespace Drupal\Tests\marketplace_finance\Unit;
 use Drupal\marketplace_finance\Service\PaymentAllocationCalculator;
 use Drupal\Tests\UnitTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Tests marketplace payment allocation invariants.
- *
- * @group marketplace_finance
  */
+#[Group('marketplace_finance')]
 final class PaymentAllocationCalculatorTest extends UnitTestCase {
 
   private function agreement(): array {

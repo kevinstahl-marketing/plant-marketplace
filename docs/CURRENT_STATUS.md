@@ -2,7 +2,7 @@
 
 ## Drupal Commerce auction payments
 
-Order 5 remains the verified Connect browser payment. Order 6 subsequently completed through native Stripe in test mode with routing disabled. Payment 5 captured $35.00. The charge has no destination transfer and the order has no marketplace reservation. Preserve both orders. The next milestone requires a fresh unpaid fixture, verified marketplace-only gateway selection, genuine forwarded delivery, reconciled transfer evidence and independent overlapping completion requests. Refund execution remains disabled. See the [authoritative payment handoff](payment-reliability-handoff.md).
+Order 5 remains the verified Connect browser payment. Order 6 subsequently completed through native Stripe in test mode with routing disabled. Payment 5 captured $35.00. The charge has no destination transfer and the order has no marketplace reservation. Preserve both orders. Order 7 has passed the dedicated gateway preflight. Auction checkout now blocks new payment initiation while marketplace routing is unavailable. The remaining acceptance gates are approved buyer confirmation, genuine forwarded delivery, reconciled transfer evidence and independent overlapping completion requests. Refund execution remains disabled. See the [authoritative payment handoff](payment-reliability-handoff.md).
 
 ## Earlier storefront checkpoint
 

@@ -72,3 +72,47 @@ The local proposal service reserves explicit component amounts against a reconci
 | Authorization and retries | One operator is simpler. Independent approval reduces error on irreversible operations. | Decide approval thresholds and separation of duties. Require durable external operation IDs, same-key retries and reconciliation of ambiguous results before enabling execution. |
 
 The next verification milestone is one explicitly approved fresh checkout with genuine Stripe forwarding, followed by independent-request overlap and unchanged financial counts. Keep transfer observation and refund proposals on isolated fixtures. Routing stays disabled by default.
+
+## Successful Stripe Connect acceptance test — 2026-12-07
+
+Order 7 completed a controlled Stripe Connect sandbox checkout.
+
+- Auction: 18
+- Settlement: 13
+- Financial agreement: 8
+- Buyer: 7
+- Commerce order: 7
+- Commerce payment: 6
+- Payment reservation: 112
+- Gateway: marketplace_stripe_test
+- Merchandise: 2500 cents
+- Shipping: 1000 cents
+- Tax: 0 cents
+- Buyer payment: 3500 cents
+- Seller transfer: 3250 cents
+- Gross platform commission: 250 cents
+- Stripe processing fee: 121 cents
+- Net platform revenue: 129 cents
+
+Verified:
+- Review refresh reused the same reservation and PaymentIntent.
+- Stripe confirmed test mode and the intended destination.
+- Browser checkout completed successfully.
+- Genuine Stripe payment_intent.succeeded delivery returned HTTP 200.
+- Commerce recorded exactly one completed payment.
+- Order reached fulfillment with zero outstanding balance.
+- Payment reservation settled.
+- Stripe transfer was independently verified.
+- No transfer reversal occurred.
+- Financial reconciliation matched the observed transfer and fee.
+- Stripe balance transaction was pending availability.
+
+Remaining acceptance work:
+- Independent overlapping-request concurrency verification.
+- Explicit duplicate-delivery acceptance verification.
+- Confirm temporary local configuration cleanup.
+- Actual refund execution remains intentionally deferred.
+- Production readiness and deployment remain separate milestones.
+
+Preserve order 7 and all associated financial records.
+Do not reuse it for a fresh payment test.

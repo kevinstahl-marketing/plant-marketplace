@@ -1,0 +1,5 @@
+carriers:
+  - USPS
+  - UPS
+  - FedEx
+  - DHL

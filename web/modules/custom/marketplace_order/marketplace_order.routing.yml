@@ -8,3 +8,26 @@ marketplace_order.wins:
     _permission: 'view own commerce_order'
   options:
     no_cache: TRUE
+
+marketplace_order.sales:
+  path: '/seller/sales'
+  defaults:
+    _controller: '\Drupal\marketplace_order\Controller\SellerSalesController::listing'
+    _title: 'My sales'
+  requirements:
+    _permission: 'manage own marketplace sales'
+    _custom_access: '\Drupal\marketplace_order\Controller\SellerSalesController::access'
+  options:
+    no_cache: TRUE
+
+marketplace_order.sale:
+  path: '/seller/sales/{sale}'
+  defaults:
+    _form: '\Drupal\marketplace_order\Form\SellerShipmentForm'
+    _title: 'Manage sale'
+  requirements:
+    sale: '\d+'
+    _permission: 'manage own marketplace sales'
+    _custom_access: '\Drupal\marketplace_order\Controller\SellerSalesController::access'
+  options:
+    no_cache: TRUE

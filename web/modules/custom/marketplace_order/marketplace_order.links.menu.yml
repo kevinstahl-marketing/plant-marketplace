@@ -2,3 +2,7 @@ marketplace_order.wins:
   title: 'My auction wins'
   route_name: marketplace_order.wins
   menu_name: account
+marketplace_order.sales:
+  title: 'My sales'
+  route_name: marketplace_order.sales
+  menu_name: account

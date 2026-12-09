@@ -11,3 +11,12 @@ services:
     class: Drupal\marketplace_order\Routing\CheckoutRouteSubscriber
     tags:
       - { name: event_subscriber }
+
+  marketplace_order.sales:
+    class: Drupal\marketplace_order\Service\SellerSales
+    arguments: ['@database', '@entity_type.manager', '@marketplace_seller.manager', '@config.factory', '@commerce_shipping.order_manager']
+
+  marketplace_order.fulfillment_guard:
+    class: Drupal\marketplace_order\Service\FulfillmentGuard
+    tags:
+      - { name: state_machine.guard }

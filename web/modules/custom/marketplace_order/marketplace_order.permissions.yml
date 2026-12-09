@@ -7,3 +7,6 @@ view own marketplace orders:
 
 view own marketplace sales:
   title: 'View own marketplace sales'
+
+manage own marketplace sales:
+  title: 'Manage sales belonging to own active seller profile'

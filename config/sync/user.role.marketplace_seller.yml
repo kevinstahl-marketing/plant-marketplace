@@ -5,6 +5,7 @@ dependencies:
   module:
     - marketplace_auction
     - marketplace_connect
+    - marketplace_order
     - marketplace_seller
 id: marketplace_seller
 label: 'Marketplace seller'
@@ -16,5 +17,6 @@ permissions:
   - 'edit own marketplace auctions'
   - 'edit own marketplace seller profile'
   - 'manage own marketplace payment account'
+  - 'manage own marketplace sales'
   - 'place marketplace bids'
   - 'view marketplace auctions'

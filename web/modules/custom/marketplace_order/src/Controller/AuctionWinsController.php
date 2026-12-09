@@ -35,8 +35,19 @@ final class AuctionWinsController extends ControllerBase {
     foreach ($wins as $win) {
       $action = $win->order_id ? $this->t('Order unavailable') : $this->t('Checkout pending');
       $order = $orders[$win->order_id] ?? NULL;
+      $status = [];
       if ($order && $order->bundle() === 'auction_order'
         && (int) $order->getCustomerId() === (int) $account->id()) {
+        $status[] = $order->getState()->getLabel();
+        foreach ($order->get('shipments')->referencedEntities() as $shipment) {
+          if ((int) $shipment->getOrderId() === (int) $order->id()) {
+            $status[] = $this->t('@state @carrier @tracking', [
+              '@state' => $shipment->getState()->getLabel(),
+              '@carrier' => $shipment->getData('marketplace_carrier') ?? '',
+              '@tracking' => $shipment->getTrackingCode() ?? '',
+            ]);
+          }
+        }
         $draft = $order->getState()->getId() === 'draft';
         $url = $draft
           ? Url::fromRoute('commerce_checkout.form', ['commerce_order' => $order->id()])
@@ -45,14 +56,14 @@ final class AuctionWinsController extends ControllerBase {
           ? Link::fromTextAndUrl($draft ? $this->t('Continue to checkout') : $this->t('View order'), $url)
           : $this->t('Order unavailable');
       }
-      $rows[] = [['data' => ['#plain_text' => $win->title]], $action];
+      $rows[] = [['data' => ['#plain_text' => $win->title]], $action, ['data' => ['#theme' => 'item_list', '#items' => $status]]];
     }
 
     return [
       '#cache' => ['contexts' => ['user'], 'max-age' => 0],
       'wins' => [
         '#type' => 'table',
-        '#header' => [$this->t('Auction'), $this->t('Order')],
+        '#header' => [$this->t('Auction'), $this->t('Order'), $this->t('Fulfillment')],
         '#rows' => $rows,
         '#empty' => $this->t('You have no settled auction wins.'),
       ],

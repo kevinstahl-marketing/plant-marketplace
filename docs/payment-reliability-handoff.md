@@ -134,3 +134,13 @@ ddev exec env SIMPLETEST_DB=mysql://db:db@db/marketplace_test vendor/bin/phpunit
 ```
 
 DDEV verification on December 8 used the separate marketplace_test database. The handoff kernel test initially lacked the Commerce Shipping field storage. Installing the module configuration in the test fixture fixed the failure. The rerun passed 1 test and 86 assertions. Auction unit and kernel suites passed 57 tests and 574 assertions. Connect and finance passed 66 tests and 924 assertions. PHPUnit reported 76 deprecations in the order run and 72 in the Connect and finance run. Both Git whitespace checks passed. The worker remains disabled by default. These runs did not submit a payment or exercise a browser.
+
+## Seller fulfillment, December 8, 2026
+
+The account menu links active sellers with `manage own marketplace sales` to `/seller/sales`. Both the list and the individual sale resolve ownership through the sold settlement and its order mapping. The seller can see payment and order state before payment. Once Commerce shows a paid auction order in fulfillment, the seller can view its shipping destination, select the parcel and carrier, and enter tracking.
+
+Checkout normally prepares the shipment. Dispatch reuses it, including its shipping method and charges. For a paid order missing a shipment, the seller enters the confirmed shipping address and Commerce packs the order. An orphan shipment or an ambiguous pack requires operator review. Dispatch updates one parcel under the Commerce order lock and completes the order once every parcel has shipped. The winner can see carrier, tracking and status in My auction wins. The workflow guards also check payment before the native ship and fulfill transitions.
+
+The configuration export grants the seller role the new permission and supplies the carrier list in `marketplace_order.fulfillment`. Include these changes in the normal configuration deployment and rebuild Drupal caches. The carrier records who transported the parcel, independently of the rate purchased during checkout.
+
+DDEV order kernel verification passed 3 tests and 273 assertions, including the seller form, two active sellers, direct route and service authorization, unpaid and duplicate dispatch, shipment creation and reuse, buyer tracking and unchanged totals and agreement. PHPUnit reported 80 deprecations. A read-only runtime check confirmed Connect test mode with payment routing off. All shipment mutations used isolated test orders.

@@ -8,3 +8,14 @@ marketplace_order.settings:
     worker_uuid:
       type: string
       label: 'Settlement order worker account UUID'
+
+marketplace_order.fulfillment:
+  type: config_object
+  label: 'Seller fulfillment'
+  mapping:
+    carriers:
+      type: sequence
+      label: 'Available carriers'
+      sequence:
+        type: string
+        label: 'Carrier name'

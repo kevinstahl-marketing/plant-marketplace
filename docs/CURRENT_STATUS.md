@@ -1,8 +1,18 @@
 # Plant Marketplace — Development Handoff
 
-## Drupal Commerce auction payments
+## Auction marketplace checkpoint, December 8, 2026
 
-Order 5 remains the verified Connect browser payment. Order 6 subsequently completed through native Stripe in test mode with routing disabled. Payment 5 captured $35.00. The charge has no destination transfer and the order has no marketplace reservation. Preserve both orders. Order 7 has passed the dedicated gateway preflight. Auction checkout now blocks new payment initiation while marketplace routing is unavailable. The remaining acceptance gates are approved buyer confirmation, genuine forwarded delivery, reconciled transfer evidence and independent overlapping completion requests. Refund execution remains disabled. See the [authoritative payment handoff](payment-reliability-handoff.md).
+The main checkout started clean on `feat/stripe-connect` at `1de28d9`, aligned with its local origin tracking ref. The separate `feat/auction-experience` worktree was clean at `22ac53b`. Since that older checkpoint, `fa448e4` closed the native gateway fallback and `1de28d9` recorded a successful sandbox checkout for order 7. The earlier storefront notes below are historical.
+
+| Journey | Implemented at the checkpoint | Launch work |
+| --- | --- | --- |
+| Auction winner | Lifecycle and settlement services close auctions and verify the winning bid. The order manager serializes conversion, creates the Commerce order and invokes the financial agreement hook in the same transaction. | The missing handoff was between those services and the winner. An operator had to create the order and supply the checkout URL. |
+| Seller | Application, approval, seller profile, dashboard, listing creation, editing, scheduling, cancellation and bid-sensitive term locks exist. Commerce supports shipments and the fulfillment order state. | Expose paid sales, shipping details, shipment entry and fulfillment status to the owning seller. Verify that another seller cannot read or act on the order. |
+| Buyer | Drupal accounts, bidder permissions, direct and proxy bidding, soft close, private bid maxima, winner checkout access and Commerce order history exist. | The exported registration policy is admin-only. Decide how buyers join and receive bidding permission. Exercise registration through order history with ordinary accounts. |
+| Payments and operations | Order 7 reached fulfillment with one completed test payment, a genuine forwarded success returning HTTP 200, and a matched transfer and fee. Recovery, reservation guards, reconciliation retries and audited refund proposals exist. | Verify independent overlapping completion requests, explicit duplicate delivery and temporary configuration cleanup. Refund execution and live payment support remain separate implementation and policy work. |
+| Administration | Seller approval, admin auction and Commerce order views, finance reporting, commission settings and permission-gated recovery commands exist. | Verify an operator can identify and resolve a failed settlement handoff and a retained payment attempt using the intended privileges. Assign operational ownership before launch. |
+
+Order 6 is a retained example of the historical native gateway fallback. Its intended seller transfer did not occur. Preserve that evidence and handle any accounting disposition separately. The payment handoff records fixture IDs, amounts and recovery procedures. [Payment reliability handoff](payment-reliability-handoff.md)
 
 ## Earlier storefront checkpoint
 

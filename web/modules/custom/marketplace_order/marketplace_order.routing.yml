@@ -1,0 +1,10 @@
+marketplace_order.wins:
+  path: '/account/auction-wins'
+  defaults:
+    _controller: '\Drupal\marketplace_order\Controller\AuctionWinsController::listing'
+    _title: 'My auction wins'
+  requirements:
+    _user_is_logged_in: 'TRUE'
+    _permission: 'view own commerce_order'
+  options:
+    no_cache: TRUE

@@ -1,0 +1,63 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\marketplace_order\Controller;
+
+use Drupal\Core\Controller\ControllerBase;
+use Drupal\Core\Link;
+use Drupal\Core\Url;
+use Drupal\Core\Database\Query\PagerSelectExtender;
+use Drupal\marketplace_auction\Entity\AuctionSettlement;
+
+/**
+ * Lists the current buyer's settled auction wins.
+ */
+final class AuctionWinsController extends ControllerBase {
+
+  public function listing(): array {
+    $account = $this->currentUser();
+    $query = \Drupal::database()->select('marketplace_auction_settlement', 's');
+    $query->join('marketplace_auction', 'a', 'a.id = s.auction_id');
+    $query->leftJoin('marketplace_order_settlement', 'm', 'm.settlement_id = s.id');
+    $wins = $query->extend(PagerSelectExtender::class)
+      ->fields('a', ['title'])
+      ->fields('m', ['order_id'])
+      ->condition('s.winner_id', $account->id())
+      ->condition('s.outcome', AuctionSettlement::OUTCOME_SOLD)
+      ->orderBy('s.id', 'DESC')
+      ->limit(25)
+      ->execute()->fetchAll();
+
+    $rows = [];
+    $orders = $this->entityTypeManager()->getStorage('commerce_order')
+      ->loadMultiple(array_filter(array_column($wins, 'order_id')));
+    foreach ($wins as $win) {
+      $action = $win->order_id ? $this->t('Order unavailable') : $this->t('Checkout pending');
+      $order = $orders[$win->order_id] ?? NULL;
+      if ($order && $order->bundle() === 'auction_order'
+        && (int) $order->getCustomerId() === (int) $account->id()) {
+        $draft = $order->getState()->getId() === 'draft';
+        $url = $draft
+          ? Url::fromRoute('commerce_checkout.form', ['commerce_order' => $order->id()])
+          : Url::fromRoute('entity.commerce_order.user_view', ['user' => $account->id(), 'commerce_order' => $order->id()]);
+        $action = $url->access($account)
+          ? Link::fromTextAndUrl($draft ? $this->t('Continue to checkout') : $this->t('View order'), $url)
+          : $this->t('Order unavailable');
+      }
+      $rows[] = [['data' => ['#plain_text' => $win->title]], $action];
+    }
+
+    return [
+      '#cache' => ['contexts' => ['user'], 'max-age' => 0],
+      'wins' => [
+        '#type' => 'table',
+        '#header' => [$this->t('Auction'), $this->t('Order')],
+        '#rows' => $rows,
+        '#empty' => $this->t('You have no settled auction wins.'),
+      ],
+      'pager' => ['#type' => 'pager'],
+    ];
+  }
+
+}

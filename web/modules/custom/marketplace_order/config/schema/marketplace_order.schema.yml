@@ -5,3 +5,6 @@ marketplace_order.settings:
     store_uuid:
       type: string
       label: 'Commerce store UUID'
+    worker_uuid:
+      type: string
+      label: 'Settlement order worker account UUID'

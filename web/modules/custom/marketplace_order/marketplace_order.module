@@ -1,0 +1,56 @@
+<?php
+
+declare(strict_types=1);
+
+use Drupal\marketplace_auction\Entity\AuctionSettlement;
+use Drupal\user\Entity\User;
+
+/**
+ * Implements hook_cron().
+ */
+function marketplace_order_cron(): void {
+  $uuid = \Drupal::config('marketplace_order.settings')->get('worker_uuid');
+  if (!$uuid) {
+    return;
+  }
+
+  $worker = \Drupal::service('entity.repository')->loadEntityByUuid('user', $uuid);
+  if (!$worker instanceof User || !$worker->isActive() || (int) $worker->id() === 1
+    || !$worker->hasRole('marketplace_order_worker')) {
+    \Drupal::logger('marketplace_order')->error('The settlement worker account is unavailable or missing its role.');
+    return;
+  }
+
+  // Advance past failing records, then revisit them on the next sweep.
+  $state = \Drupal::state();
+  $cursorKey = 'marketplace_order.settlement_cursor';
+  $query = \Drupal::database()->select('marketplace_auction_settlement', 's');
+  $query->leftJoin('marketplace_order_settlement', 'm', 's.id = m.settlement_id');
+  $ids = $query->fields('s', ['id'])
+    ->condition('s.outcome', AuctionSettlement::OUTCOME_SOLD)
+    ->condition('s.id', $state->get($cursorKey, 0), '>')
+    ->isNull('m.settlement_id')
+    ->orderBy('s.id')
+    ->range(0, 25)
+    ->execute()->fetchCol();
+
+  $switcher = \Drupal::service('account_switcher');
+  $switcher->switchTo($worker);
+  try {
+    foreach ($ids as $id) {
+      try {
+        \Drupal::service('marketplace_order.auction_order_manager')->createOrder((int) $id);
+      }
+      catch (\Exception $exception) {
+        \Drupal::logger('marketplace_order')->error('Order handoff failed for settlement @id (@type).', [
+          '@id' => $id,
+          '@type' => get_class($exception),
+        ]);
+      }
+    }
+    $state->set($cursorKey, count($ids) === 25 ? (int) end($ids) : 0);
+  }
+  finally {
+    $switcher->switchBack();
+  }
+}

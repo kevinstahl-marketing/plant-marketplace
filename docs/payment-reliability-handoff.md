@@ -116,3 +116,21 @@ Remaining acceptance work:
 
 Preserve order 7 and all associated financial records.
 Do not reuse it for a fresh payment test.
+
+## Winner order handoff, December 8, 2026
+
+The order module now includes a cron handoff for closed sales. It picks up existing and new sold settlements without an order mapping, in settlement ID order, up to 25 per run. It calls the existing order manager, which locks the settlement and records the mapping and financial agreement in one transaction. The job skips mapped fixtures, including order 7. Each failed settlement is logged on the `marketplace_order` channel. Later runs advance through the backlog and revisit failures when the scan wraps. The trusted manual procedure above is still available.
+
+To activate the handoff on an installation, set `marketplace_order.settings.worker_uuid` to the UUID of a dedicated, active Drupal account with the existing `marketplace_order_worker` role and verify `store_uuid` identifies the intended Commerce store. An empty worker UUID disables the handoff. Both the install default and the repository export leave it empty. Cron uses the worker only while preparing orders and restores the calling account afterward. Activation will process outstanding eligible historical settlements as well as future sales. Check the pending backlog before setting the worker.
+
+The account menu links to **My auction wins** at `/account/auction-wins`. A sold settlement appears under its winner while the order is pending. Once the mapped order is ready, the winner can open Commerce checkout for a draft or order details for a placed order, subject to the existing route access checks. The account page does not initiate a payment. Continue using the dedicated gateway preflight before any sandbox payment acceptance exercise.
+
+### Verification
+
+The new `SettlementHandoffTest` exercises auction closure, the disabled and unauthorized worker paths, a failed store lookup and retry, repeat processing, the commission split, winner checkout discovery and outsider exclusion. Run it against the separate test database from the project root.
+
+```sh
+ddev exec env SIMPLETEST_DB=mysql://db:db@db/marketplace_test vendor/bin/phpunit -c web/core/phpunit.xml.dist web/modules/custom/marketplace_order/tests
+```
+
+DDEV verification on December 8 used the separate marketplace_test database. The handoff kernel test initially lacked the Commerce Shipping field storage. Installing the module configuration in the test fixture fixed the failure. The rerun passed 1 test and 86 assertions. Auction unit and kernel suites passed 57 tests and 574 assertions. Connect and finance passed 66 tests and 924 assertions. PHPUnit reported 76 deprecations in the order run and 72 in the Connect and finance run. Both Git whitespace checks passed. The worker remains disabled by default. These runs did not submit a payment or exercise a browser.

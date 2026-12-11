@@ -4,3 +4,8 @@ marketplace_seller.admin_collection:
   route_name: view.marketplace_admin_sellers.page_1
   parent: commerce.admin_commerce
   weight: 14
+
+marketplace_seller.application:
+  title: 'Seller application'
+  route_name: marketplace_seller.apply
+  menu_name: account

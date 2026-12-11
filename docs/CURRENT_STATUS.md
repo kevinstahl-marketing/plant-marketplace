@@ -1,5 +1,15 @@
 # Plant Marketplace — Development Handoff
 
+## Buyer and seller accounts, December 10, 2026
+
+The account menu exposes bid history, settled wins and seller applications according to route access. Wins lead to the winner's draft checkout or placed order details. Sellers with the sales permission and an active profile can manage their own settled sales. The fulfillment workflow checks collected payment balances and the actor before dispatch.
+
+Registration remains admin-only in the export and the running DDEV site. Email verification is enabled. The authenticated role can view auctions and its own orders. Bidding and applying require additional permissions supplied by the marketplace buyer role. Assign that role through the existing trusted account administration process. Public enrollment and automatic buyer-role assignment require owner approval.
+
+A buyer can submit a single pending seller application at `/seller/apply`. Administrators review it at `/admin/marketplace/sellers`. Approval grants the buyer and seller roles to the active owner. Suspension revokes the seller role and preserves buyer access. The admin status filter now uses the seller field's configured options. Seller payment setup requires both the permission and an active profile. Publishing requires a ready connected account with details submitted, payouts enabled, active transfers and no disabling reason. Seller approval alone leaves that check in effect.
+
+Isolated functional tests exercised admin-only and visitor policies, test-mail capture with verification enabled, bidding permission, pending application restrictions, authorized approval, suspension, and payment-page access. Deliverability from the production mail system and the production seller payout policy remain launch decisions. The current integration supports US test onboarding.
+
 ## Auction marketplace checkpoint, December 8, 2026
 
 The main checkout started clean on `feat/stripe-connect` at `1de28d9`, aligned with its local origin tracking ref. The separate `feat/auction-experience` worktree was clean at `22ac53b`. Since that older checkpoint, `fa448e4` closed the native gateway fallback and `1de28d9` recorded a successful sandbox checkout for order 7. The earlier storefront notes below are historical.

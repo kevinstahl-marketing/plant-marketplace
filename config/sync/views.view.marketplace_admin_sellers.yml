@@ -114,7 +114,7 @@ display:
           id: status
           table: marketplace_seller
           field: status
-          plugin_id: string
+          plugin_id: list_field
           operator: or
           value: {  }
           group: 1

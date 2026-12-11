@@ -1,0 +1,62 @@
+name: Section
+description: 'Configurable storefront content section.'
+status: stable
+group: Layout
+
+props:
+  type: object
+  properties:
+    color_scheme:
+      title: Color scheme
+      type: string
+      enum:
+        - inherit
+        - scheme-1
+        - scheme-2
+        - scheme-3
+      default: inherit
+      examples:
+        - scheme-1
+
+    content_width:
+      title: Content width
+      type: string
+      enum:
+        - narrow
+        - standard
+        - wide
+        - full
+      default: standard
+      examples:
+        - standard
+
+    vertical_spacing:
+      title: Vertical spacing
+      type: string
+      enum:
+        - none
+        - compact
+        - standard
+        - spacious
+      default: standard
+      examples:
+        - standard
+
+    alignment:
+      title: Text alignment
+      type: string
+      enum:
+        - left
+        - center
+        - right
+      default: left
+      examples:
+        - left
+
+slots:
+  content:
+    title: Section content
+    description: 'Nested content and layout components.'
+
+libraryDependencies:
+  - marketplace/global

@@ -1,0 +1,64 @@
+name: Group
+description: 'Flexible container for nested content components.'
+status: stable
+group: Layout
+
+props:
+  type: object
+  properties:
+    layout:
+      title: Layout
+      type: string
+      enum:
+        - stack
+        - row
+        - grid-2
+        - grid-3
+        - grid-4
+      default: stack
+      examples:
+        - stack
+
+    gap:
+      title: Spacing between children
+      type: string
+      enum:
+        - none
+        - small
+        - medium
+        - large
+      default: medium
+      examples:
+        - medium
+
+    alignment:
+      title: Cross-axis alignment
+      type: string
+      enum:
+        - stretch
+        - start
+        - center
+        - end
+      default: stretch
+      examples:
+        - stretch
+
+    justification:
+      title: Main-axis alignment
+      type: string
+      enum:
+        - start
+        - center
+        - end
+        - between
+      default: start
+      examples:
+        - start
+
+slots:
+  content:
+    title: Group content
+    description: 'Nested content and components.'
+
+libraryDependencies:
+  - marketplace/global

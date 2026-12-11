@@ -1,0 +1,13 @@
+{% set classes = [
+  'marketplace-group',
+  'marketplace-group--layout-' ~ layout|default('stack'),
+  'marketplace-group--gap-' ~ gap|default('medium'),
+  'marketplace-group--align-' ~ alignment|default('stretch'),
+  'marketplace-group--justify-' ~ justification|default('start'),
+] %}
+
+<div{{ attributes.addClass(classes) }}>
+  {% block content %}
+    {{ content }}
+  {% endblock %}
+</div>

@@ -1,0 +1,18 @@
+{% set scheme = color_scheme|default('inherit') %}
+
+{% set classes = [
+  'marketplace-section',
+  'marketplace-section--width-' ~ content_width|default('standard'),
+  'marketplace-section--spacing-' ~ vertical_spacing|default('standard'),
+  'marketplace-section--align-' ~ alignment|default('left'),
+  scheme != 'inherit' ? 'color-' ~ scheme : '',
+  scheme != 'inherit' ? 'marketplace-section--colored' : '',
+] %}
+
+<div{{ attributes.addClass(classes) }}>
+  <div class="marketplace-section__inner">
+    {% block content %}
+      {{ content }}
+    {% endblock %}
+  </div>
+</div>

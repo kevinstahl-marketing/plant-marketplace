@@ -1,5 +1,13 @@
 # Auction payment development handoff
 
+## Current acceptance status, December 10, 2026
+
+Order 7 is retained paid evidence. The preflight and submission instructions further down describe the historical acceptance window. Order 7 received a genuine Stripe-forwarded success, independently verified transfer and matched reconciliation on December 7. The December 10 read-only status check still showed payment 6, settled reservation 112, 3,500 buyer cents, 3,250 observed transfer cents and a 121-cent fee.
+
+The new `ConcurrentCompletionTest` drives the authenticated Commerce return and signed notification endpoints concurrently on separate HTTP connections to an isolated Drupal site. A test-only lock backend holds the return until the notification actually contends for its order lock. The Stripe transport serves fixture retrievals locally. The browser completes checkout. The first notification can succeed or receive a retryable 503 during placement. Redelivery of the identical signed payload must return 200. The test compares the payment, reservation, settlement mapping and agreement rows, and snapshot and refund proposal counts before and after replay. It also verifies zero balance, completed checkout and buyer access to placed order details.
+
+The independent-request and duplicate-delivery regression gates now have local HTTP coverage. A second Stripe-originated delivery of the historical event remains unobserved. DDEV's effective configuration is test mode, routing off, with the dedicated gateway disabled. The temporary listener file was absent, the local settings contained none of the documented listener override markers, and no Stripe CLI process was present on the host or in the web container. These checks used local records only.
+
 ## Retained fixtures and evidence
 
 | Order | Purpose | Retained evidence |

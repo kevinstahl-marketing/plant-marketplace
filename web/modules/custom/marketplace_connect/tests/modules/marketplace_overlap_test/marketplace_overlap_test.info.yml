@@ -1,0 +1,7 @@
+name: Marketplace payment overlap test
+type: module
+package: Testing
+core_version_requirement: ^11
+dependencies:
+  - marketplace_connect:marketplace_connect
+hidden: true

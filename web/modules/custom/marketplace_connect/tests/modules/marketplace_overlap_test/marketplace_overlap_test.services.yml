@@ -1,0 +1,5 @@
+services:
+  marketplace_overlap_test.transport:
+    class: Drupal\marketplace_overlap_test\FixtureTransport
+    tags:
+      - { name: event_subscriber }

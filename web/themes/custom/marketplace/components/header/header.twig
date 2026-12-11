@@ -13,7 +13,7 @@
 #}
 
 <div class="site-header-area">
-  <header class="site-header glass-surface glass-surface--default" role="banner">
+  <header class="site-header glass-surface glass-surface--mist color-scheme-1" role="banner">
     <div class="site-header-inner">
       <div class="site-header__toolbar">
 
@@ -52,7 +52,9 @@
           Replace with a real commerce cart block
           once the cart integration is implemented.
         #}
-        <div class="site-header__cart" aria-hidden="true">
+        <a class="site-header__cart"
+           href="{{ path('commerce_cart.page') }}"
+           aria-label="{{ 'Shopping cart'|t }}">
           <svg
             width="22"
             height="22"
@@ -68,7 +70,7 @@
             <path d="M6 7h12l1 13H5L6 7Z" />
             <path d="M9 9V6a3 3 0 0 1 6 0v3" />
           </svg>
-        </div>
+        </a>
 
       </div>
     </div>

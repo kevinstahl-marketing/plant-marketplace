@@ -1,0 +1,8 @@
+uuid: fd26c815-9fe4-4d19-8126-d0dc57836564
+langcode: en
+status: true
+dependencies: {  }
+id: marketplace-utility
+label: 'Marketplace utility navigation'
+description: 'Announcements and secondary storefront navigation.'
+locked: false

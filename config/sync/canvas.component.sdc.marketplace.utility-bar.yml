@@ -1,0 +1,35 @@
+uuid: dd8271d1-8cd8-476d-8c37-beffa0d4bd3f
+langcode: en
+status: true
+dependencies:
+  module:
+    - options
+  theme:
+    - marketplace
+active_version: 544ae71f777d704c
+versioned_properties:
+  active:
+    settings:
+      prop_field_definitions:
+        color_scheme:
+          required: false
+          field_type: list_string
+          field_storage_settings:
+            allowed_values_function: canvas_load_allowed_values_for_component_prop
+          field_instance_settings: {  }
+          field_widget: options_select
+          default_value:
+            -
+              value: scheme-3
+          expression: ℹ︎list_string␟value
+          derived_schema_metadata: {  }
+    fallback_metadata:
+      slot_definitions:
+        content:
+          title: 'Utility content'
+          description: 'Announcement and navigation blocks.'
+label: 'Utility bar'
+id: sdc.marketplace.utility-bar
+provider: marketplace
+source: sdc
+source_local_id: 'marketplace:utility-bar'

@@ -1,0 +1,22 @@
+name: Utility bar
+description: 'Compact global announcement and utility navigation.'
+status: stable
+group: Navigation
+
+props:
+  type: object
+  properties:
+    color_scheme:
+      title: Color scheme
+      type: string
+      enum: [scheme-1, scheme-2, scheme-3]
+      default: scheme-3
+      examples: [scheme-3]
+
+slots:
+  content:
+    title: Utility content
+    description: 'Announcement and navigation blocks.'
+
+libraryDependencies:
+  - marketplace/global

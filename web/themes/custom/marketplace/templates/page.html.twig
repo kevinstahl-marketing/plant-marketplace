@@ -1,6 +1,13 @@
 
 <div class="site-wrapper">
 
+    {% if page.announcement %}
+        {{ include('marketplace:utility-bar', {
+            content: page.announcement
+        }, with_context = false) }}
+    {% endif %}
+
+
     {% if page.header %}
         {{ include('marketplace:header', {
         content: page.header

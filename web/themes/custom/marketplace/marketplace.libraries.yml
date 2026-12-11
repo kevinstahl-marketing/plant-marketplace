@@ -10,8 +10,6 @@ global:
       css/global.css: {}
       css/glass.css: {}
       css/product-information.css: {}
-  js:
-    js/global.js: {}
   dependencies:
     - core/drupal
     - core/once

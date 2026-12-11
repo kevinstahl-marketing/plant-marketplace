@@ -6,6 +6,7 @@ base theme: stable9
 libraries:
   - marketplace/global
 regions:
+  announcement: Announcement bar
   header: Header
   highlighted: Highlighted
   breadcrumb: Breadcrumb

@@ -41,3 +41,22 @@ function marketplace_preprocess_node__shopify_product__full(array &$variables): 
     ),
   ];
 }
+
+/**
+ * Routes the storefront search form to Marketplace Search.
+ */
+function marketplace_form_search_block_form_alter(
+  array &$form,
+  \Drupal\Core\Form\FormStateInterface $form_state,
+): void {
+  $form['#action'] = \Drupal\Core\Url::fromRoute(
+    'view.marketplace_search_results.page_1'
+  )->toString();
+
+  $form['#method'] = 'get';
+
+  if (isset($form['keys'])) {
+    $form['keys']['#attributes']['placeholder'] =
+      t('Search plants, seeds, rare finds...');
+  }
+}

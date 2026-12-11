@@ -1,0 +1,25 @@
+uuid: 4060d107-d9f4-47cd-9b18-e90c954eab65
+langcode: en
+status: true
+dependencies:
+  config:
+    - system.menu.marketplace-utility
+  module:
+    - system
+  theme:
+    - marketplace
+id: marketplace_utility_menu
+theme: marketplace
+region: announcement
+weight: 0
+provider: null
+plugin: 'system_menu_block:marketplace-utility'
+settings:
+  id: 'system_menu_block:marketplace-utility'
+  label: 'Utility navigation'
+  label_display: ''
+  provider: system
+  level: 1
+  depth: 1
+  expand_all_items: false
+visibility: {  }

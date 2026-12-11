@@ -1,12 +1,26 @@
 #block-marketplace-site-branding {
+  --brand-logo-width: 130px;
+
   justify-self: start;
+  min-width: 0;
 }
 
 #block-marketplace-site-branding a {
+  display: inline-flex;
+  align-items: center;
+
   color: var(--color-primary);
   text-decoration: none;
-  font-size: 1.25rem;
-  font-weight: 800;
-  letter-spacing: -0.04em;
-  white-space: nowrap;
+  font-family: var(--font-heading);
+  font-size: clamp(1rem, 2vw, 1.5rem);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: var(--heading-letter-spacing);
+}
+
+#block-marketplace-site-branding img {
+  display: block;
+  width: var(--brand-logo-width);
+  max-width: 100%;
+  height: auto;
 }

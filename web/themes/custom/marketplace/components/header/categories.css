@@ -1,54 +1,73 @@
-/* =========================================
-   HEADER — Shop Categories
-   ========================================= */
+/* Storefront category navigation */
 
 #block-marketplace-shop-categories {
+  --category-nav-height: 48px;
+  --category-nav-gap: 28px;
+
   grid-column: 1 / -1;
   grid-row: 3;
   width: 100%;
   min-width: 0;
-  padding-top: 14px;
   border-top: 1px solid var(--color-border);
 }
 
-#block-marketplace-shop-categories ul {
+#block-marketplace-shop-categories > ul {
   display: flex;
   align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 12px 32px;
+  justify-content: safe center;
+  flex-wrap: nowrap;
+  gap: var(--category-nav-gap);
+
+  min-height: var(--category-nav-height);
   margin: 0;
-  padding: 0;
+  padding: var(--space-2) 0;
+
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
   list-style: none;
+}
+
+#block-marketplace-shop-categories li {
+  flex-shrink: 0;
 }
 
 #block-marketplace-shop-categories a,
 #block-marketplace-shop-categories .nolink {
-  color: var(--color-text);
-  text-decoration: none;
-  font-size: 0.875rem;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+
+  padding: var(--space-2) 0;
+  color: var(--color-foreground);
+  font-size: var(--text-sm);
   font-weight: 600;
-  transition: color 180ms ease;
+  white-space: nowrap;
+  text-decoration: none;
+
+  transition: color var(--transition-fast);
 }
 
 #block-marketplace-shop-categories a:hover,
 #block-marketplace-shop-categories a.is-active {
   color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: 0.35em;
 }
 
 @media (max-width: 900px) {
   #block-marketplace-shop-categories {
     grid-row: 4;
-  }
-
-  #block-marketplace-shop-categories ul {
-    gap: 12px 20px;
+    --category-nav-gap: 20px;
   }
 }
 
 @media (max-width: 480px) {
-  #block-marketplace-shop-categories ul {
+  #block-marketplace-shop-categories {
+    --category-nav-gap: 16px;
+  }
+
+  #block-marketplace-shop-categories > ul {
     justify-content: flex-start;
-    gap: 12px 16px;
   }
 }

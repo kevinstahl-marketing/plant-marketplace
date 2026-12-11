@@ -1,0 +1,10 @@
+<div{{ attributes.addClass(
+  'marketplace-utility-bar',
+  'color-' ~ color_scheme|default('scheme-3')
+) }}>
+  <div class="marketplace-utility-bar__inner container">
+    {% block content %}
+      {{ content }}
+    {% endblock %}
+  </div>
+</div>

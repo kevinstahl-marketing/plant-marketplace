@@ -81,3 +81,24 @@
     font-size: 0.75rem;
   }
 }
+
+/* Native Drupal form wrappers */
+
+#block-marketplace-searchform .form-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+}
+
+#block-marketplace-searchform input[type="submit"] {
+  border: var(--control-button-border-width) solid transparent;
+  background: var(--button-background);
+  color: var(--button-text);
+}
+
+#block-marketplace-searchform input[type="submit"]:hover {
+  background: var(--button-background-hover);
+  color: var(--button-text);
+}

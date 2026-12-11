@@ -20,16 +20,16 @@
 ) {
   box-sizing: border-box;
   width: 100%;
-  min-height: var(--control-height);
+  min-height: var(--control-button-height);
   padding: var(--control-padding-y) var(--control-padding-x);
 
   font: inherit;
-  font-size: var(--text-base);
+  font-size: inherit;
   color: var(--control-text);
 
   background: var(--control-background);
   border: 1px solid var(--control-border);
-  border-radius: var(--control-radius);
+  border-radius: var(--control-input-radius);
 
   transition:
     border-color var(--transition-fast),
@@ -79,7 +79,7 @@
   justify-content: center;
   gap: var(--space-2);
 
-  min-height: var(--control-height);
+  min-height: var(--control-button-height);
   padding: var(--control-padding-y) var(--control-padding-x);
 
   font: inherit;
@@ -90,8 +90,8 @@
 
   color: var(--button-text);
   background: var(--button-background);
-  border: 1px solid transparent;
-  border-radius: var(--control-radius);
+  border: var(--control-button-border-width) solid transparent;
+  border-radius: var(--control-button-radius);
 
   cursor: pointer;
 

@@ -56,9 +56,9 @@
   --space-24: 6rem;
 
   /* LAYOUT */
-  --container-width: 1280px;
+  --container-width: var(--page-width, 90rem);
   --content-width: 720px;
-  --page-gutter: clamp(1rem, 4vw, 4rem);
+  --page-gutter: max(var(--page-margin, 20px), min(4vw, 64px));
   --section-spacing: clamp(4rem, 7vw, 6rem);
 
   /* SHAPES */
@@ -87,4 +87,43 @@
   --z-dropdown: 200;
   --z-overlay: 500;
   --z-modal: 1000;
+}
+
+/* Shared Shopify design foundation */
+:root {
+  --body-font-size: 16px;
+  --heading-letter-spacing: -0.5px;
+  --page-width: 90rem;
+  --page-margin: 20px;
+  --type-section-heading: clamp(2rem, 4vw, 4rem);
+  --type-card-heading: clamp(1rem, 1.4vw, 1.2rem);
+  --type-card-description: var(--text-sm);
+  --type-eyebrow: var(--text-xs);
+  --type-card-meta: 0.72rem;
+  --type-price: 0.94rem;
+  --reading-width-narrow: 560px;
+  --reading-width-standard: 760px;
+  --reading-width-wide: 1080px;
+  --control-button-radius: 6px;
+  --control-button-height: 44px;
+  --control-button-border-width: 2px;
+  --control-input-radius: 4px;
+  --drawer-width: 420px;
+  --overlay-radius: 16px;
+  --overlay-backdrop-opacity: 30%;
+  --glass-clear-opacity: 22%;
+  --glass-clear-blur: 8px;
+  --glass-clear-border: 12%;
+  --glass-mist-opacity: 48%;
+  --glass-mist-blur: 18px;
+  --glass-mist-border: 16%;
+  --glass-cloudlight-opacity: 78%;
+  --glass-cloudlight-blur: 24px;
+  --glass-cloudlight-border: 18%;
+  --glass-canopy-opacity: 92%;
+  --glass-canopy-blur: 24px;
+  --glass-canopy-border: 24%;
+  --glass-shelter-opacity: 96%;
+  --glass-shelter-blur: 20px;
+  --glass-shelter-border: 18%;
 }

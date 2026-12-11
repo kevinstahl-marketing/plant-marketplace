@@ -3,10 +3,12 @@ global:
   css:
     base:
       css/tokens.css: {}
+      css/schemes.css: {}
       css/base.css: {}
       css/controls.css: {}
     theme:
       css/global.css: {}
+      css/glass.css: {}
       css/product-information.css: {}
   js:
     js/global.js: {}

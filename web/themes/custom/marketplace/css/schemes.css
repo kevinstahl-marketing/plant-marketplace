@@ -1,0 +1,63 @@
+/* Rare and Rooted color schemes. */
+/* Initial defaults imported from Shopify. */
+
+:root,
+.color-scheme-1 {
+  --color-background: #fafaf6;
+  --color-foreground: #202b24;
+  --color-primary: #285943;
+  --color-accent: #b8d69a;
+  --color-surface: #ffffff;
+  --color-surface-muted: #edf2e9;
+  --color-text-muted: #637067;
+  --color-border: #dce3d9;
+  --color-text: var(--color-foreground);
+  --color-primary-dark: color-mix(in srgb, var(--color-primary) 85%, black);
+  --button-background: var(--color-primary);
+  --button-background-hover: var(--color-primary-dark);
+  --button-text: var(--color-background);
+  --control-background: var(--color-surface);
+  --control-border: var(--color-border);
+  --control-text: var(--color-foreground);
+  --control-focus: var(--color-primary);
+}
+
+.color-scheme-2 {
+  --color-background: #ffffff;
+  --color-foreground: #222222;
+  --color-primary: #333333;
+  --color-accent: #eaeaea;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f5f5f5;
+  --color-text-muted: #666666;
+  --color-border: #e3e3e3;
+  --color-text: var(--color-foreground);
+  --color-primary-dark: color-mix(in srgb, var(--color-primary) 85%, black);
+  --button-background: var(--color-primary);
+  --button-background-hover: var(--color-primary-dark);
+  --button-text: var(--color-background);
+  --control-background: var(--color-surface);
+  --control-border: var(--color-border);
+  --control-text: var(--color-foreground);
+  --control-focus: var(--color-primary);
+}
+
+.color-scheme-3 {
+  --color-background: #1c2921;
+  --color-foreground: #f4f6ef;
+  --color-primary: #b8d69a;
+  --color-accent: #759b73;
+  --color-surface: #293a2e;
+  --color-surface-muted: #344737;
+  --color-text-muted: #cbd5c9;
+  --color-border: #526453;
+  --color-text: var(--color-foreground);
+  --color-primary-dark: color-mix(in srgb, var(--color-primary) 85%, black);
+  --button-background: var(--color-primary);
+  --button-background-hover: var(--color-primary-dark);
+  --button-text: var(--color-background);
+  --control-background: var(--color-surface);
+  --control-border: var(--color-border);
+  --control-text: var(--color-foreground);
+  --control-focus: var(--color-primary);
+}

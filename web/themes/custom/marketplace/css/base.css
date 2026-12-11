@@ -5,6 +5,7 @@
 }
 
 html {
+  font-size: var(--body-font-size, 16px);
   scroll-behavior: smooth;
 }
 
@@ -13,13 +14,14 @@ body {
   background: var(--color-background);
   color: var(--color-text);
   font-family: var(--font-body);
-  font-size: var(--text-base);
+  font-size: 1rem;
   line-height: 1.6;
 }
 
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-heading);
   line-height: 1.15;
+  letter-spacing: var(--heading-letter-spacing, -0.5px);
   margin-block: 0 0.75em;
 }
 

@@ -1,0 +1,76 @@
+marketplace.settings:
+  type: theme_settings
+  label: 'Marketplace theme settings'
+  mapping:
+    body_font_size:
+      type: integer
+      label: 'Body font size'
+    heading_letter_spacing:
+      type: float
+      label: 'Heading letter spacing'
+    min_page_margin:
+      type: integer
+      label: 'Min page margin'
+    max_page_width:
+      type: string
+      label: 'Max page width'
+    input_corner_radius:
+      type: integer
+      label: 'Input corner radius'
+    button_shape:
+      type: string
+      label: 'Button shape'
+    button_height:
+      type: string
+      label: 'Button height'
+    button_border:
+      type: string
+      label: 'Button border'
+    greenhouse_glass:
+      type: string
+      label: 'Greenhouse glass'
+    glass_clear_opacity:
+      type: integer
+      label: 'Glass clear opacity'
+    glass_clear_blur:
+      type: integer
+      label: 'Glass clear blur'
+    glass_clear_border:
+      type: integer
+      label: 'Glass clear border'
+    glass_mist_opacity:
+      type: integer
+      label: 'Glass mist opacity'
+    glass_mist_blur:
+      type: integer
+      label: 'Glass mist blur'
+    glass_mist_border:
+      type: integer
+      label: 'Glass mist border'
+    glass_cloudlight_opacity:
+      type: integer
+      label: 'Glass cloudlight opacity'
+    glass_cloudlight_blur:
+      type: integer
+      label: 'Glass cloudlight blur'
+    glass_cloudlight_border:
+      type: integer
+      label: 'Glass cloudlight border'
+    glass_canopy_opacity:
+      type: integer
+      label: 'Glass canopy opacity'
+    glass_canopy_blur:
+      type: integer
+      label: 'Glass canopy blur'
+    glass_canopy_border:
+      type: integer
+      label: 'Glass canopy border'
+    glass_shelter_opacity:
+      type: integer
+      label: 'Glass shelter opacity'
+    glass_shelter_blur:
+      type: integer
+      label: 'Glass shelter blur'
+    glass_shelter_border:
+      type: integer
+      label: 'Glass shelter border'

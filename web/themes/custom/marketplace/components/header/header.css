@@ -25,11 +25,7 @@
   width: 100%;
   max-width: none;
   margin-inline: auto;
-  background: rgba(255, 255, 255, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.75);
-  border-radius: 22px;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  --glass-radius-override: 22px;
   box-shadow: 0 8px 32px rgba(25, 65, 42, 0.08);
   transition:
     border-radius 250ms ease,
@@ -48,11 +44,11 @@
 .site-header__toolbar {
   display: grid;
   grid-template-columns:
-    44px
+    var(--control-button-height, 44px)
     minmax(160px, 1fr)
     minmax(200px, 2fr)
     auto
-    44px;
+    var(--control-button-height, 44px);
   align-items: center;
   gap: 18px;
 }
@@ -104,8 +100,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: var(--control-button-height, 44px);
+  height: var(--control-button-height, 44px);
   border-radius: 12px;
   background: var(--color-surface-muted);
   color: var(--color-primary);
@@ -121,18 +117,19 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: var(--control-button-height, 44px);
+  height: var(--control-button-height, 44px);
   padding: 0;
   border: 0;
   border-radius: 12px;
-  background: #eef4ed;
+  background: var(--color-surface-muted);
+  color: var(--color-foreground);
   cursor: pointer;
   transition: background 200ms ease;
 }
 
 .site-header__menu-toggle:hover {
-  background: #dcebd9;
+  background: var(--color-border);
 }
 
 .site-header__menu-toggle:focus-visible {
@@ -149,7 +146,7 @@
 .site-header__menu-icon span {
   width: 19px;
   height: 2px;
-  background: #28563c;
+  background: currentColor;
   border-radius: 2px;
 }
 
@@ -168,7 +165,8 @@
   width: 100%;
   min-width: 0;
   padding: 20px;
-  background: rgba(255, 255, 255, 0.96);
+  background: var(--color-surface);
+  color: var(--color-foreground);
   border: 1px solid var(--color-border);
   border-radius: 16px;
 }
@@ -178,7 +176,6 @@
    ========================================= */
 
 .site-header.is-scrolled {
-  background: rgba(255, 255, 255, 0.94);
   box-shadow: 0 12px 36px rgba(25, 65, 42, 0.14);
 }
 
@@ -189,10 +186,10 @@
 @media (max-width: 900px) {
   .site-header__toolbar {
     grid-template-columns:
-      44px
+      var(--control-button-height, 44px)
       minmax(0, 1fr)
       auto
-      44px;
+      var(--control-button-height, 44px);
     gap: 12px;
   }
 

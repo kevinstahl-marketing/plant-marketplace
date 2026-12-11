@@ -1,0 +1,26 @@
+.marketplace-text {
+  margin: 0;
+  font-family: var(--font-body);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.marketplace-text--small {
+  font-size: var(--text-sm);
+}
+
+.marketplace-text--standard {
+  font-size: var(--text-base);
+}
+
+.marketplace-text--large {
+  font-size: var(--text-lg);
+}
+
+.marketplace-text--tone-inherit {
+  color: inherit;
+}
+
+.marketplace-text--tone-muted {
+  color: var(--color-text-muted);
+}

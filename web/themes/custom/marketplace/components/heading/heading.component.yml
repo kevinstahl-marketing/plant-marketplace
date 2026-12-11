@@ -1,0 +1,30 @@
+name: Heading
+description: 'Semantic heading with configurable visual scale.'
+status: stable
+group: Content
+
+props:
+  type: object
+  required:
+    - text
+  properties:
+    text:
+      title: Heading text
+      type: string
+      examples:
+        - Discover something rare.
+    level:
+      title: Heading level
+      type: string
+      enum: [h1, h2, h3, h4, h5, h6]
+      default: h2
+      examples: [h2]
+    size:
+      title: Visual size
+      type: string
+      enum: [small, medium, large, display]
+      default: large
+      examples: [large]
+
+libraryDependencies:
+  - marketplace/global

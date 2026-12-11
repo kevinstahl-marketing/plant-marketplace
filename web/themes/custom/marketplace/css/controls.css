@@ -201,3 +201,49 @@
     transition: none;
   }
 }
+
+
+/* Shared semantic button variants */
+
+.ui-button--outline {
+  color: inherit;
+  background: transparent;
+  border-color: currentColor;
+}
+
+.ui-button--outline:hover {
+  color: inherit;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.ui-button--quiet {
+  color: inherit;
+  background: transparent;
+  border-color: transparent;
+}
+
+.ui-button--quiet:hover {
+  color: inherit;
+  background: var(--color-surface-muted);
+}
+
+.ui-button--link {
+  min-height: 0;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+
+.ui-button--link:hover {
+  color: inherit;
+  background: transparent;
+  text-decoration: underline;
+}
+
+.ui-button[hidden] {
+  display: none;
+}

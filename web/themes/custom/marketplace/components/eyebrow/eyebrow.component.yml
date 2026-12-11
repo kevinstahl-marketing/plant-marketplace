@@ -1,0 +1,24 @@
+name: Eyebrow
+description: 'Small editorial label or introductory text.'
+status: stable
+group: Content
+
+props:
+  type: object
+  required:
+    - text
+  properties:
+    text:
+      title: Text
+      type: string
+      examples:
+        - Botanical discoveries
+    tone:
+      title: Text color
+      type: string
+      enum: [primary, muted, inherit]
+      default: primary
+      examples: [primary]
+
+libraryDependencies:
+  - marketplace/global

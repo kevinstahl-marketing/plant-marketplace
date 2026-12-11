@@ -1,0 +1,21 @@
+.marketplace-eyebrow {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--type-eyebrow);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.marketplace-eyebrow--primary {
+  color: var(--color-primary);
+}
+
+.marketplace-eyebrow--muted {
+  color: var(--color-text-muted);
+}
+
+.marketplace-eyebrow--inherit {
+  color: inherit;
+}

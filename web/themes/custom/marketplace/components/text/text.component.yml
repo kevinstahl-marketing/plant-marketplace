@@ -1,0 +1,30 @@
+name: Text
+description: 'Plain editorial text with configurable typography.'
+status: stable
+group: Content
+
+props:
+  type: object
+  required:
+    - text
+  properties:
+    text:
+      title: Text
+      type: string
+      examples:
+        - Explore extraordinary plants from independent growers.
+    size:
+      title: Text size
+      type: string
+      enum: [small, standard, large]
+      default: standard
+      examples: [standard]
+    tone:
+      title: Text color
+      type: string
+      enum: [inherit, muted]
+      default: inherit
+      examples: [inherit]
+
+libraryDependencies:
+  - marketplace/global

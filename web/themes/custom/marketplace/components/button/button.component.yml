@@ -1,0 +1,31 @@
+name: Button
+description: 'Navigation link styled using shared button controls.'
+status: stable
+group: Content
+
+props:
+  type: object
+  required:
+    - label
+    - url
+  properties:
+    label:
+      title: Button label
+      type: string
+      examples:
+        - Explore the marketplace
+    url:
+      title: Link destination
+      type: string
+      format: uri-reference
+      examples:
+        - /user/login
+    variant:
+      title: Button style
+      type: string
+      enum: [primary, secondary, outline, quiet, link]
+      default: primary
+      examples: [primary]
+
+libraryDependencies:
+  - marketplace/global

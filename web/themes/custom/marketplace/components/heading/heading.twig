@@ -1,0 +1,7 @@
+{% set tag = level|default('h2') %}
+{% set tag = tag in ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] ? tag : 'h2' %}
+
+<{{ tag }}{{ attributes.addClass(
+  'marketplace-heading',
+  'marketplace-heading--' ~ size|default('large')
+) }}>{{ text }}</{{ tag }}>

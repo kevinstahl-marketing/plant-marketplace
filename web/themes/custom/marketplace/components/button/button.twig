@@ -1,0 +1,13 @@
+{% set variant = variant|default('primary') %}
+{% set destination = url %}
+
+{% if url starts with '/' and not (url starts with '//') %}
+  {% set destination = 'internal:' ~ url %}
+{% elseif url starts with '#' or url starts with '?' %}
+  {% set destination = 'internal:' ~ url %}
+{% endif %}
+
+{{ link(label, destination, attributes.addClass(
+  'ui-button',
+  'ui-button--' ~ variant
+).toArray()) }}

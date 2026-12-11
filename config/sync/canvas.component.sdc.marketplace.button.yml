@@ -2,16 +2,64 @@ uuid: a42573cc-611f-4754-986c-8946dcdf1630
 langcode: en
 status: true
 dependencies:
+  module:
+    - link
+    - options
   theme:
     - marketplace
-active_version: 8fe3be948e0194e1
+active_version: 4e177e81632821d9
 versioned_properties:
   active:
+    settings:
+      prop_field_definitions:
+        label:
+          required: true
+          field_type: string
+          field_storage_settings: {  }
+          field_instance_settings: {  }
+          field_widget: string_textfield
+          default_value:
+            -
+              value: 'Explore the marketplace'
+          expression: ℹ︎string␟value
+          derived_schema_metadata:
+            string_shape: {  }
+        url:
+          required: true
+          field_type: link
+          field_storage_settings: {  }
+          field_instance_settings:
+            title: 0
+            link_type: 17
+          field_widget: link_default
+          default_value:
+            -
+              uri: /user/login
+              options: {  }
+          expression: ℹ︎link␟url
+          derived_schema_metadata:
+            string_shape:
+              format: uri-reference
+        variant:
+          required: false
+          field_type: list_string
+          field_storage_settings:
+            allowed_values_function: canvas_load_allowed_values_for_component_prop
+          field_instance_settings: {  }
+          field_widget: options_select
+          default_value:
+            -
+              value: primary
+          expression: ℹ︎list_string␟value
+          derived_schema_metadata: {  }
+    fallback_metadata:
+      slot_definitions: {  }
+  8fe3be948e0194e1:
     settings:
       prop_field_definitions: {  }
     fallback_metadata:
       slot_definitions: {  }
-label: button
+label: Button
 id: sdc.marketplace.button
 provider: marketplace
 source: sdc

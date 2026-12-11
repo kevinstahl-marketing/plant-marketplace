@@ -74,3 +74,24 @@ marketplace.settings:
     glass_shelter_border:
       type: integer
       label: 'Glass shelter border'
+    header_height:
+      type: integer
+      label: 'Header height'
+    header_logo_width:
+      type: integer
+      label: 'Header logo width'
+    header_padding:
+      type: integer
+      label: 'Header padding'
+    header_category_height:
+      type: integer
+      label: 'Header category height'
+    header_category_gap:
+      type: integer
+      label: 'Header category gap'
+    header_utility_height:
+      type: integer
+      label: 'Header utility height'
+    header_scroll:
+      type: string
+      label: 'Header scroll'

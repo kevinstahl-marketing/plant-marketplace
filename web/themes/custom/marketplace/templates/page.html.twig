@@ -48,7 +48,9 @@
                 </div>
             </div>
         {% elseif is_front %}
-            {{ page.content }}
+            {% block homepage_content %}
+                {{ page.content }}
+            {% endblock %}
         {% else %}
             <div class="container">
                 {{ page.content }}

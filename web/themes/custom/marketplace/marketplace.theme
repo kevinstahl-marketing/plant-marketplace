@@ -60,3 +60,13 @@ function marketplace_form_search_block_form_alter(
       t('Search plants, seeds, rare finds...');
   }
 }
+
+/**
+ * Supplies validated storefront appearance settings.
+ */
+function marketplace_preprocess_page(array &$variables): void {
+  $variables['marketplace_design'] =
+    \Drupal\marketplace\Design\DesignSettings::normalize(
+      \Drupal::config('marketplace.settings')->getRawData()
+    );
+}

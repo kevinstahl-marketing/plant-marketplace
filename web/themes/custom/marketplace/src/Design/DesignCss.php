@@ -34,7 +34,7 @@ final class DesignCss {
     ];
 
     foreach (DesignSettings::numericDefinitions() as $key => $definition) {
-      if (str_starts_with($key, 'glass_')) {
+      if (str_starts_with($key, 'glass_') || str_starts_with($key, 'header_')) {
         $variables[str_replace('_', '-', $key)] =
           $settings[$key] . $definition[4];
       }
@@ -61,6 +61,15 @@ final class DesignCss {
     }
 
     $css .= "}\n";
+
+    // Apply configured header scroll behavior.
+    if ($settings['header_scroll'] === 'always') {
+      $css .= ".site-header-area.is-scroll-hidden { transform: none; }\n";
+    }
+    elseif ($settings['header_scroll'] === 'none') {
+      $css .= ".site-header-area { position: relative; top: auto; }\n";
+      $css .= ".site-header-area.is-scroll-hidden { transform: none; }\n";
+    }
 
     return $css;
   }

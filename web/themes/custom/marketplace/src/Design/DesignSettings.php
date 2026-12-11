@@ -13,6 +13,12 @@ final class DesignSettings {
    * Returns supported numeric settings and their constraints.
    */
   public const NUMERIC = [
+    'header_height' => [78, 60, 110, 2, 'px'],
+    'header_logo_width' => [130, 40, 260, 10, 'px'],
+    'header_padding' => [24, 12, 64, 4, 'px'],
+    'header_category_height' => [48, 32, 80, 2, 'px'],
+    'header_category_gap' => [28, 8, 48, 4, 'px'],
+    'header_utility_height' => [32, 24, 60, 2, 'px'],
     'body_font_size' => [16, 14, 22, 1, 'px'],
     'heading_letter_spacing' => [-0.5, -3, 3, 0.5, 'px'],
     'min_page_margin' => [20, 10, 100, 1, 'px'],
@@ -23,6 +29,34 @@ final class DesignSettings {
    * Returns the supported selection settings.
    */
   public const SELECTS = [
+    'header_material' => [
+      'mist',
+      [
+        'default' => 'Global material',
+        'solid' => 'Solid background',
+        'clear' => 'Clear',
+        'mist' => 'Morning mist',
+        'cloudlight' => 'Cloudlight',
+        'canopy' => 'Deep canopy',
+        'shelter' => 'Shelter',
+      ],
+    ],
+    'header_color_scheme' => [
+      'scheme-1',
+      [
+        'scheme-1' => 'Botanical',
+        'scheme-2' => 'Neutral',
+        'scheme-3' => 'Canopy',
+      ],
+    ],
+    'header_scroll' => [
+      'reveal',
+      [
+        'always' => 'Always sticky',
+        'reveal' => 'Reveal on scroll up',
+        'none' => 'Normal scrolling',
+      ],
+    ],
     'max_page_width' => [
       '90rem',
       [
@@ -132,7 +166,7 @@ final class DesignSettings {
       if (is_numeric($value) && is_finite((float) $value)) {
         $value = max($min, min($max, (float) $value));
         $value = $min + round(($value - $min) / $step) * $step;
-        $settings[$key] = $step === 1 ? (int) $value : $value;
+        $settings[$key] = is_int($default) ? (int) $value : $value;
       }
     }
 

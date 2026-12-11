@@ -1,0 +1,118 @@
+{% extends "page.html.twig" %}
+
+{% block homepage_content %}
+  {{ attach_library('marketplace/homepage-preview') }}
+
+  {{ page.content }}
+
+  <section class="storefront-preview-hero color-scheme-3">
+    <div class="storefront-preview-hero__inner">
+
+      {{ include('marketplace:eyebrow', {
+        text: 'Rooted in Curiosity',
+        tone: 'primary'
+      }, with_context = false) }}
+
+      {{ include('marketplace:heading', {
+        text: 'Find something extraordinary.',
+        level: 'h1',
+        size: 'display'
+      }, with_context = false) }}
+
+      {{ include('marketplace:text', {
+        text: 'Rare plants, remarkable growers, and a world of botanical discovery.',
+        size: 'large'
+      }, with_context = false) }}
+
+      <div class="storefront-preview-hero__search">
+        {{ include('marketplace:search-box', {
+          placeholder: 'What are you growing?',
+          action: path('view.marketplace_search_results.page_1')
+        }, with_context = false) }}
+      </div>
+
+      <div class="storefront-preview-hero__chips">
+        {% for label, query in {
+          'Rare finds': 'rare',
+          'Tropical plants': 'tropical',
+          'Fruit trees': 'fruit',
+          'Seeds': 'seeds'
+        } %}
+          <a href="/search?keys={{ query }}">{{ label }}</a>
+        {% endfor %}
+      </div>
+
+    </div>
+  </section>
+
+  <section class="container storefront-preview-section">
+
+    {{ include('marketplace:eyebrow', {
+      text: 'The marketplace'
+    }, with_context = false) }}
+
+    {{ include('marketplace:heading', {
+      text: 'Discover your next obsession.',
+      level: 'h2',
+      size: 'large'
+    }, with_context = false) }}
+
+    <div class="storefront-preview-grid">
+
+      {% for item in [
+        {
+          label: 'Rare plants',
+          description: 'Discover something unusual.',
+          url: '/search?keys=rare'
+        },
+        {
+          label: 'Seeds',
+          description: 'Grow something from the beginning.',
+          url: '/search?keys=seeds'
+        },
+        {
+          label: 'Fruit trees',
+          description: 'Grow your own little orchard.',
+          url: '/search?keys=fruit'
+        },
+        {
+          label: 'Cuttings',
+          description: 'Start something new.',
+          url: '/search?keys=cuttings'
+        }
+      ] %}
+        {{ include('marketplace:discovery-shortcut', item, with_context = false) }}
+      {% endfor %}
+
+    </div>
+
+  </section>
+
+  <section class="storefront-preview-community color-scheme-2">
+    <div class="container storefront-preview-section">
+
+      {{ include('marketplace:eyebrow', {
+        text: 'More than a marketplace'
+      }, with_context = false) }}
+
+      {{ include('marketplace:heading', {
+        text: 'Good things grow together.',
+        level: 'h2',
+        size: 'large'
+      }, with_context = false) }}
+
+      {{ include('marketplace:text', {
+        text: 'A place for curious collectors, passionate growers, and everyone discovering the joy of growing.',
+        size: 'large'
+      }, with_context = false) }}
+
+      {{ include('marketplace:button', {
+        label: 'Explore the marketplace',
+        url: '/shop',
+        variant: 'primary'
+      }, with_context = false) }}
+
+    </div>
+  </section>
+
+{% endblock %}

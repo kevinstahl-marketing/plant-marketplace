@@ -32,3 +32,10 @@ glass_canopy_border: 24
 glass_shelter_opacity: 96
 glass_shelter_blur: 20
 glass_shelter_border: 18
+header_height: 78
+header_logo_width: 130
+header_padding: 24
+header_category_height: 48
+header_category_gap: 28
+header_utility_height: 32
+header_scroll: reveal

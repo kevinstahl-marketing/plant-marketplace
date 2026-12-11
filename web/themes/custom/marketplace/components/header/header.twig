@@ -13,7 +13,7 @@
 #}
 
 <div class="site-header-area">
-  <header class="site-header glass-surface glass-surface--mist color-scheme-1" role="banner">
+  <header class="site-header site-header--width-page site-header--shadow-soft glass-surface glass-surface--mist color-scheme-1" role="banner">
     <div class="site-header-inner">
       <div class="site-header__toolbar">
 
@@ -52,6 +52,37 @@
           Replace with a real commerce cart block
           once the cart integration is implemented.
         #}
+        <a class="header__mobile-search"
+           href="{{ path('view.marketplace_search_results.page_1') }}"
+           aria-label="{{ 'Search marketplace'|t }}">
+          <svg viewBox="0 0 24 24"
+               width="23"
+               height="23"
+               fill="none"
+               stroke="currentColor"
+               stroke-width="1.7"
+               aria-hidden="true">
+            <circle cx="10.5" cy="10.5" r="7"/>
+            <path d="m16 16 5 5"/>
+          </svg>
+        </a>
+
+        <a class="header__account-action"
+           href="{{ path('user.page') }}"
+           aria-label="{{ 'My account'|t }}">
+          <svg viewBox="0 0 24 24"
+               width="23"
+               height="23"
+               fill="none"
+               stroke="currentColor"
+               stroke-width="1.7"
+               stroke-linecap="round"
+               aria-hidden="true">
+            <circle cx="12" cy="8" r="3.5"/>
+            <path d="M5 20v-2a7 7 0 0 1 14 0v2"/>
+          </svg>
+        </a>
+
         <a class="site-header__cart"
            href="{{ path('commerce_cart.page') }}"
            aria-label="{{ 'Shopping cart'|t }}">

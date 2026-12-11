@@ -27,3 +27,9 @@ seller-portal:
       css/seller-portal.css: {}
   dependencies:
     - marketplace/global
+
+
+homepage-preview:
+  css:
+    theme:
+      css/homepage-preview.css: {}

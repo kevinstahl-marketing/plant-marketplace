@@ -1,0 +1,110 @@
+.storefront-preview-hero {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: clamp(460px, 65vh, 720px);
+  padding: clamp(48px, 8vw, 120px) var(--page-gutter);
+  background:
+    radial-gradient(
+      ellipse at 85% 0%,
+      rgba(117, 155, 115, .30),
+      transparent 65%
+    ),
+    radial-gradient(
+      ellipse at 0% 100%,
+      rgba(40, 89, 67, .65),
+      transparent 70%
+    ),
+    var(--color-background);
+  color: var(--color-foreground);
+}
+
+.storefront-preview-hero__inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 850px;
+  min-width: 0;
+  text-align: center;
+}
+
+.storefront-preview-hero__inner h1 {
+  max-width: 18ch;
+  font-size: clamp(2.5rem, 6vw, 5rem);
+  line-height: 1.05;
+}
+
+.storefront-preview-hero__inner p {
+  max-width: 60ch;
+}
+
+.storefront-preview-hero__search {
+  width: 100%;
+  max-width: 760px;
+  margin-top: var(--space-4);
+}
+
+.storefront-preview-hero__search input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.storefront-preview-hero__chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.storefront-preview-hero__chips a {
+  padding: .5rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+.storefront-preview-hero__chips a:hover {
+  background: var(--color-surface-muted);
+}
+
+.storefront-preview-section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding-block: clamp(40px, 6vw, 100px);
+}
+
+.storefront-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+  width: 100%;
+  margin-top: var(--space-4);
+}
+
+.storefront-preview-community {
+  background: var(--color-background);
+  color: var(--color-foreground);
+}
+
+@media (max-width: 749px) {
+  .storefront-preview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .storefront-preview-hero {
+    min-height: 480px;
+  }
+}
+
+@media (max-width: 380px) {
+  .storefront-preview-grid {
+    grid-template-columns: 1fr;
+  }
+}

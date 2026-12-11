@@ -29,6 +29,7 @@ final class ThemeSettingsHooks {
       'layout' => 'Layout',
       'controls' => 'Controls',
       'materials' => 'Glass materials',
+      'header' => 'Header',
     ];
 
     $form['marketplace_design'] = [
@@ -50,6 +51,7 @@ final class ThemeSettingsHooks {
       [$default, $min, $max, $step, $unit] = $definition;
 
       $group = match (TRUE) {
+        str_starts_with($key, 'header_') => 'header',
         str_starts_with($key, 'glass_') => 'materials',
         $key === 'min_page_margin' => 'layout',
         $key === 'input_corner_radius' => 'controls',
@@ -75,6 +77,7 @@ final class ThemeSettingsHooks {
       $group = match ($key) {
         'max_page_width' => 'layout',
         'greenhouse_glass' => 'materials',
+        'header_scroll', 'header_material', 'header_color_scheme' => 'header',
         default => 'controls',
       };
 

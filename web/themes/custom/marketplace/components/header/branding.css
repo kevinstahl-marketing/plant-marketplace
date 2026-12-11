@@ -1,5 +1,5 @@
 #block-marketplace-site-branding {
-  --brand-logo-width: 130px;
+  --brand-logo-width: var(--header-logo-width, 130px);
 
   justify-self: start;
   min-width: 0;

@@ -1,32 +1,38 @@
+/* Compact storefront account action. */
+
+.header__account-action {
+  order: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  text-decoration: none;
+}
+
+.header__account-action:hover {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+
 #block-marketplace-account-menu {
-  justify-self: end;
+  display: none;
+}
+
+.site-header-area.is-menu-open #block-marketplace-account-menu {
+  display: block;
+  order: 7;
+  flex: 0 0 100%;
 }
 
 #block-marketplace-account-menu ul {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: var(--space-3);
   margin: 0;
-  padding: 0;
+  padding: var(--space-2);
   list-style: none;
-}
-
-#block-marketplace-account-menu a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--control-button-height);
-  padding: 0.5em 1em;
-  border: var(--control-button-border-width) solid var(--color-border);
-  border-radius: var(--control-button-radius);
-  color: var(--color-text);
-  text-decoration: none;
-  font-size: 0.875rem;
-  font-weight: 600;
-  transition: background 180ms ease, color 180ms ease;
-}
-
-#block-marketplace-account-menu a:hover {
-  background: var(--color-primary);
-  color: var(--button-text);
 }

@@ -1,5 +1,5 @@
 .marketplace-utility-bar {
-  --utility-bar-height: 32px;
+  --utility-bar-height: var(--header-utility-height, 32px);
 
   background: var(--color-background);
   color: var(--color-foreground);
@@ -72,5 +72,21 @@
 
   .marketplace-utility-bar nav > ul > li:first-child {
     margin-inline-end: 0;
+  }
+}
+
+/* Shopify mobile announcement behavior */
+
+@media (max-width: 749px) {
+  .marketplace-utility-bar nav > ul {
+    justify-content: center;
+  }
+
+  .marketplace-utility-bar nav > ul > li:first-child {
+    margin-inline-end: 0;
+  }
+
+  .marketplace-utility-bar nav > ul > li:not(:first-child) {
+    display: none;
   }
 }

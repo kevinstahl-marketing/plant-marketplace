@@ -144,3 +144,9 @@ Checkout normally prepares the shipment. Dispatch reuses it, including its shipp
 The configuration export grants the seller role the new permission and supplies the carrier list in `marketplace_order.fulfillment`. Include these changes in the normal configuration deployment and rebuild Drupal caches. The carrier records who transported the parcel, independently of the rate purchased during checkout.
 
 DDEV order kernel verification passed 3 tests and 273 assertions, including the seller form, two active sellers, direct route and service authorization, unpaid and duplicate dispatch, shipment creation and reuse, buyer tracking and unchanged totals and agreement. PHPUnit reported 80 deprecations. A read-only runtime check confirmed Connect test mode with payment routing off. All shipment mutations used isolated test orders.
+
+## Buyer journey and fulfillment authorization, December 10, 2026
+
+The previously interrupted buyer browser run had passed. The account history now includes direct bids and private proxy participation. It shows the bidder's position while open, waits for settlement at expiry, and reads the winner from the recorded settlement. My auction wins links to authorized checkout or placed order details and the buyer's Commerce order history. Shipment dispatch requires completed local payment balances and authorized access to the sale or native Commerce update access. Generated browser output is ignored.
+
+The isolated DDEV regression run passed 128 tests and 1,821 assertions, with 93 deprecations. Browser coverage included registration under a disposable visitor policy, role-gated bidding and account navigation. Kernel tests covered winner-only checkout, placed order details, cross-seller transition denial and both shipment form submission paths.

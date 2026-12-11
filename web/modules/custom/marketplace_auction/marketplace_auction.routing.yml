@@ -60,3 +60,14 @@ marketplace_auction.edit:
       marketplace_auction:
         type: entity:marketplace_auction
     no_cache: TRUE
+
+marketplace_auction.my_bids:
+  path: '/account/auction-bids'
+  defaults:
+    _controller: '\Drupal\marketplace_auction\Controller\BuyerBidsController::listing'
+    _title: 'My auction bids'
+  requirements:
+    _user_is_logged_in: 'TRUE'
+    _permission: 'view marketplace auctions'
+  options:
+    no_cache: TRUE

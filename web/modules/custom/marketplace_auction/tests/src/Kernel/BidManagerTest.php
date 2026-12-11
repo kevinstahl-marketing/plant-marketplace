@@ -163,6 +163,47 @@ final class BidManagerTest extends KernelTestBase {
     return $storage->load($this->auction->id());
   }
 
+  public function testBuyerAccountDiscovery(): void {
+    $role = Role::load('test_bidder');
+    $role->grantPermission('view marketplace auctions')->save();
+    $this->container->get('router.builder')->rebuild();
+    $controller = new \Drupal\marketplace_auction\Controller\AuctionController();
+    $account = $this->container->get('current_user');
+    $account->setAccount(new \Drupal\Core\Session\AnonymousUserSession());
+    $this->config('user.settings')->set('register', 'admin_only')->save();
+    $links = $controller->view($this->auction)['notice']['#items'];
+    self::assertCount(1, $links);
+    self::assertSame('user.login', $links[0]->getUrl()->getRouteName());
+    self::assertSame('/auctions/' . $this->auction->id(), $links[0]->getUrl()->getOption('query')['destination']);
+    $this->config('user.settings')->set('register', 'visitors')->save();
+    $links = $controller->view($this->auction)['notice']['#items'];
+    self::assertSame('user.register', $links[1]->getUrl()->getRouteName());
+
+    $this->placeBid($this->bidderA, 2500);
+    $direct = $this->auction->id();
+    $proxy = $this->auction->createDuplicate();
+    $proxy->set('bidding_mode', Auction::MODE_PROXY)->save();
+    $this->auction = $proxy;
+    $this->placeBid($this->bidderB, 10000);
+    $this->placeBid($this->bidderA, 6000);
+    $bids = new \Drupal\marketplace_auction\Controller\BuyerBidsController();
+    $account->setAccount($this->bidderA);
+    $rows = $bids->listing()['bids']['#rows'];
+    self::assertCount(2, $rows);
+    self::assertSame('Outbid', (string) $rows[0][1]);
+    self::assertSame('Leading', (string) $rows[1][1]);
+    self::assertEquals($direct, $rows[1][0]->getUrl()->getRouteParameters()['marketplace_auction']);
+    $account->setAccount($this->bidderB);
+    self::assertCount(1, $bids->listing()['bids']['#rows']);
+    $this->clockTime += 7200;
+    self::assertSame('closed', $this->container->get('marketplace_auction.lifecycle')->processAuction((int) $proxy->id()));
+    self::assertSame('Won', (string) $bids->listing()['bids']['#rows'][0][1]);
+    $account->setAccount($this->bidderA);
+    self::assertSame('Lost', (string) $bids->listing()['bids']['#rows'][0][1]);
+    $account->setAccount($this->sellerAccount);
+    self::assertSame([], $bids->listing()['bids']['#rows']);
+  }
+
   public function testValidBidding(): void {
     $this->placeBid($this->bidderA, 2500);
     $this->placeBid($this->bidderB, 2600);

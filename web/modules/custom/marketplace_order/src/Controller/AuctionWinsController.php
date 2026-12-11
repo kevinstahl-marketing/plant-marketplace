@@ -59,7 +59,14 @@ final class AuctionWinsController extends ControllerBase {
       $rows[] = [['data' => ['#plain_text' => $win->title]], $action, ['data' => ['#theme' => 'item_list', '#items' => $status]]];
     }
 
+    $history = Url::fromRoute('view.commerce_user_orders.order_page', ['user' => $account->id()]);
     return [
+      'history' => [
+        '#type' => 'link',
+        '#title' => $this->t('My order history'),
+        '#url' => $history,
+        '#access' => $history->access($account),
+      ],
       '#cache' => ['contexts' => ['user'], 'max-age' => 0],
       'wins' => [
         '#type' => 'table',

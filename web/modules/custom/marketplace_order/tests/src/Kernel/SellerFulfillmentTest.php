@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\marketplace_order\Kernel;
 
+use Drupal\Core\Form\FormState;
 use Drupal\Core\Url;
 use Drupal\commerce_order\Entity\Order;
 use Drupal\marketplace_order\Controller\AuctionWinsController;
@@ -41,6 +42,7 @@ final class SellerFulfillmentTest extends SaleKernelTestBase {
     self::assertFalse($url->access($buyer));
     self::assertSame([], $sales->orders($other));
     self::assertArrayHasKey($id, $sales->orders($seller));
+    $this->setCurrentUser($seller);
     $order->set('state', 'fulfillment')->save();
     self::assertFalse($order->getState()->isTransitionAllowed('fulfill'));
     try {
@@ -53,6 +55,17 @@ final class SellerFulfillmentTest extends SaleKernelTestBase {
     $order = Order::load($id);
     $order->setTotalPaid($order->getTotalPrice());
     $order->save();
+    self::assertFalse($sales->canShip($order), 'The order total alone cannot authorize dispatch.');
+    \Drupal\commerce_payment\Entity\PaymentGateway::create([
+      'id' => 'fulfillment_test', 'label' => 'Fixture', 'plugin' => 'manual',
+      'configuration' => ['mode' => 'test'],
+    ])->save();
+    $payment = \Drupal\commerce_payment\Entity\Payment::create([
+      'payment_gateway' => 'fulfillment_test', 'order_id' => $id,
+      'state' => 'completed', 'amount' => $order->getTotalPrice(),
+    ]);
+    $payment->save();
+    self::assertTrue($sales->canShip($order));
     try {
       $sales->dispatch($other, $id, 0, 'UPS', 'TEST1');
       self::fail('Cross-seller dispatch succeeded.');
@@ -76,6 +89,13 @@ final class SellerFulfillmentTest extends SaleKernelTestBase {
       [$prepared] = $shipping->pack($order, $profile);
       $prepared->save();
       $order->set('shipments', [$prepared])->save();
+      $prepared->getState()->applyTransitionById('finalize');
+      $prepared->save();
+      $this->setCurrentUser($other);
+      self::assertFalse($prepared->getState()->isTransitionAllowed('ship'));
+      self::assertFalse($order->getState()->isTransitionAllowed('fulfill'));
+      $this->setCurrentUser($buyer);
+      self::assertFalse($prepared->getState()->isTransitionAllowed('ship'));
       $parcel = (int) $prepared->id();
     }
     $this->setCurrentUser($seller);
@@ -83,7 +103,10 @@ final class SellerFulfillmentTest extends SaleKernelTestBase {
     self::assertArrayHasKey('UPS', $form['carrier']['#options']);
     self::assertArrayHasKey($parcel, $form['parcel']['#options']);
     self::assertSame($source === 'new', isset($form['address']));
-    $sales->dispatch($seller, $id, $parcel, 'UPS', 'TEST1', $address);
+    $submission = new FormState();
+    $submission->setValues(['carrier' => 'UPS', 'tracking' => 'TEST1', 'parcel' => (string) $parcel, 'address' => $address]);
+    $this->container->get('form_builder')->submitForm(\Drupal\marketplace_order\Form\SellerShipmentForm::class, $submission, (string) $id);
+    self::assertEquals([], $submission->getErrors());
     $order = Order::load($id);
     if ($parcel) {
       self::assertEquals($parcel, $order->get('shipments')->target_id);
@@ -98,6 +121,9 @@ final class SellerFulfillmentTest extends SaleKernelTestBase {
     self::assertSame('TEST1', $shipment->getTrackingCode());
     $this->setCurrentUser($buyer);
     $wins = new AuctionWinsController();
+    $action = $wins->listing()['wins']['#rows'][0][1];
+    self::assertSame('entity.commerce_order.user_view', $action->getUrl()->getRouteName());
+    self::assertFalse($action->getUrl()->access($other));
     $status = $wins->listing()['wins']['#rows'][0][2]['data']['#items'];
     self::assertStringContainsString('UPS TEST1', (string) $status[1]);
     $this->setCurrentUser($other);

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Drupal\marketplace_auction\Controller;
 
 use Drupal\Core\Controller\ControllerBase;
+use Drupal\Core\Link;
+use Drupal\Core\Url;
 use Drupal\marketplace_auction\Entity\Auction;
 use Drupal\marketplace_auction\Form\BidForm;
 
@@ -94,9 +96,22 @@ final class AuctionController extends ControllerBase {
         $auction
       );
     }
+    elseif ($open && $account->isAnonymous()) {
+      $options = ['query' => ['destination' => Url::fromRoute('marketplace_auction.detail', [
+        'marketplace_auction' => $auction->id(),
+      ])->toString()]];
+      $links = [Link::createFromRoute($this->t('Log in to bid'), 'user.login', [], $options)];
+      $registration = Url::fromRoute('user.register', [], $options);
+      if ($registration->access($account)) {
+        $links[] = Link::fromTextAndUrl($this->t('Create an account'), $registration);
+      }
+      $build['notice'] = ['#theme' => 'item_list', '#items' => $links];
+    }
     elseif ($open) {
       $build['notice'] = [
-        '#plain_text' => 'Bidding is unavailable for your account.',
+        '#plain_text' => (int) $account->id() === $auction->getSellerId()
+          ? $this->t('You own this auction.')
+          : $this->t('Your account needs bidding permission to place a bid.'),
       ];
     }
 

@@ -54,7 +54,10 @@ final class SettlementHandoffTest extends SaleKernelTestBase {
     self::assertEquals(1350, $agreement['seller_proceeds']);
 
     $this->container->get('router.builder')->rebuild();
-    $link = $listing->listing()['wins']['#rows'][0][1];
+    $page = $listing->listing();
+    self::assertTrue($page['history']['#access']);
+    self::assertEquals($buyer->id(), $page['history']['#url']->getRouteParameters()['user']);
+    $link = $page['wins']['#rows'][0][1];
     self::assertInstanceOf(Link::class, $link);
     self::assertSame('commerce_checkout.form', $link->getUrl()->getRouteName());
     self::assertEquals($order->id(), $link->getUrl()->getRouteParameters()['commerce_order']);

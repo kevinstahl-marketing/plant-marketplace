@@ -4,3 +4,8 @@ marketplace_auction.admin_collection:
   route_name: view.marketplace_admin_auctions.page_1
   parent: commerce.admin_commerce
   weight: 15
+
+marketplace_auction.my_bids:
+  title: 'My auction bids'
+  route_name: marketplace_auction.my_bids
+  menu_name: account

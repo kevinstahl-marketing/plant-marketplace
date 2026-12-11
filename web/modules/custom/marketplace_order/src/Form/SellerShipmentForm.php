@@ -33,7 +33,8 @@ final class SellerShipmentForm extends FormBase {
       $form['items'][] = ['#plain_text' => $item->getTitle()];
     }
     $options = [];
-    foreach ($order->get('shipments')->referencedEntities() as $shipment) {
+    $shipments = $order->hasField('shipments') ? $order->get('shipments')->referencedEntities() : [];
+    foreach ($shipments as $shipment) {
       if ((int) $shipment->getOrderId() !== (int) $sale) {
         throw new AccessDeniedHttpException();
       }

@@ -39,7 +39,8 @@ final class AuctionWinsController extends ControllerBase {
       if ($order && $order->bundle() === 'auction_order'
         && (int) $order->getCustomerId() === (int) $account->id()) {
         $status[] = $order->getState()->getLabel();
-        foreach ($order->get('shipments')->referencedEntities() as $shipment) {
+        $shipments = $order->hasField('shipments') ? $order->get('shipments')->referencedEntities() : [];
+        foreach ($shipments as $shipment) {
           if ((int) $shipment->getOrderId() === (int) $order->id()) {
             $status[] = $this->t('@state @carrier @tracking', [
               '@state' => $shipment->getState()->getLabel(),

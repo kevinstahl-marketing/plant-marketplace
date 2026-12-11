@@ -65,7 +65,7 @@ final class SellerSales {
   }
 
   public function canShip(OrderInterface $order): bool {
-    return $order->getState()->getId() === 'fulfillment' && FulfillmentGuard::paid($order)
+    return $order->hasField('shipments') && $order->getState()->getId() === 'fulfillment'
       && $order->getState()->isTransitionAllowed('fulfill');
   }
 

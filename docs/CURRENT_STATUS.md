@@ -1,5 +1,15 @@
 # Plant Marketplace — Development Handoff
 
+## Launch decisions and operator checks, December 13, 2026
+
+| Area | Verified behavior | Remaining launch decision or check |
+| --- | --- | --- |
+| Enrollment and account access | Registration is admin-only with email verification enabled. Buyer bidding and seller approval have separate permissions. The account and fulfillment suites exercise owner, outsider and suspended accounts. | Assign trusted enrollment and seller-review operators and verify email delivery through the deployment mail service. Public enrollment needs explicit approval. |
+| Winner payment deadline | A sold auction produces a checkout for its winner. Auction end and soft-close times govern bidding. The order workflow has no winner payment expiry. | Decide when the payment clock starts, the notice schedule, late or in-flight payment handling and the disposition of an unpaid win before automating expiry or relisting. |
+| Shipment and order management | The winning buyer can see order and shipment status. The active owning seller can enter carrier and tracking details. Dispatch requires a paid balance covered by completed payments. | Assign an operator for shipping exceptions and post-dispatch corrections. |
+| Payment and payout readiness | Seller publication checks connected-account readiness. Payment recovery checks the original intent and reservation and requires an authorized operator. | Confirm production seller eligibility, recovery operator mapping and escalation ownership. Refund execution and activation of live payments require separate approval. |
+| Settlement operations | Drush reports pending IDs, last failed IDs, worker readiness and overdue auctions. Cron retries eligible work. | Approve disposition of settlements 1, 9, 10 and 12, choose a scheduler cadence, assign an alert recipient and verify alert delivery before worker activation. |
+
 ## Buyer and seller accounts, December 10, 2026
 
 The account menu exposes bid history, settled wins and seller applications according to route access. Wins lead to the winner's draft checkout or placed order details. Sellers with the sales permission and an active profile can manage their own settled sales. The fulfillment workflow checks collected payment balances and the actor before dispatch.

@@ -37,17 +37,24 @@ function marketplace_order_cron(): void {
   $switcher = \Drupal::service('account_switcher');
   $switcher->switchTo($worker);
   try {
+    $failed = [];
     foreach ($ids as $id) {
       try {
         \Drupal::service('marketplace_order.auction_order_manager')->createOrder((int) $id);
       }
       catch (\Exception $exception) {
+        $failed[] = (int) $id;
         \Drupal::logger('marketplace_order')->error('Order handoff failed for settlement @id (@type).', [
           '@id' => $id,
           '@type' => get_class($exception),
         ]);
       }
     }
+    $state->set('marketplace_order.last_batch', [
+      'time' => \Drupal::time()->getCurrentTime(),
+      'processed' => count($ids) - count($failed),
+      'failed_ids' => $failed,
+    ]);
     $state->set($cursorKey, count($ids) === 25 ? (int) end($ids) : 0);
   }
   finally {

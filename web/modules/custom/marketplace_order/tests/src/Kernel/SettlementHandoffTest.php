@@ -22,6 +22,9 @@ final class SettlementHandoffTest extends SaleKernelTestBase {
     $mappings = fn () => $db->select('marketplace_order_settlement', 'm')->fields('m', ['order_id'])->execute()->fetchCol();
     $settings = $this->config('marketplace_order.settings');
     $settings->set('store_uuid', $this->store->uuid())->save();
+    $status = fn () => (new \Drupal\marketplace_order\Drush\Commands\SettlementCommands())->status();
+    self::assertSame('disabled', $status()['worker']);
+    self::assertSame(1, $status()['pending_sold']);
     $runCron = fn () => $this->container->get('module_handler')->invoke('marketplace_order', 'cron');
     $runCron();
     self::assertSame([], $mappings());
@@ -32,9 +35,11 @@ final class SettlementHandoffTest extends SaleKernelTestBase {
     $worker->save();
     $this->setCurrentUser($buyer);
     $settings->set('store_uuid', '')->save();
+    self::assertFalse($status()['published_usd_store']);
     // Missing store fails inside the order manager. The next cron can retry.
     $runCron();
     self::assertSame([], $mappings());
+    self::assertSame([(int) $settlement->id()], $status()['last_order_batch']['failed_ids']);
     self::assertEquals($buyer->id(), \Drupal::currentUser()->id());
     $listing = new AuctionWinsController();
     self::assertSame('Checkout pending', (string) $listing->listing()['wins']['#rows'][0][1]);
@@ -43,6 +48,8 @@ final class SettlementHandoffTest extends SaleKernelTestBase {
     $runCron();
     $ids = $mappings();
     self::assertCount(1, $ids);
+    self::assertSame(0, $status()['pending_sold']);
+    self::assertSame(1, $status()['last_order_batch']['processed']);
     $runCron();
     self::assertSame($ids, $mappings());
     $order = Order::load($ids[0]);

@@ -827,11 +827,60 @@ final class BidManagerTest extends KernelTestBase {
     $this->container->get('database')->update('marketplace_auction')
       ->fields(['bid_count' => 1])->condition('id', $this->auction->id())->execute();
     $this->clockTime += 3602;
-    $result = $this->container->get('marketplace_auction.lifecycle')->processDueAuctions();
+    $lifecycle = $this->container->get('marketplace_auction.lifecycle');
+    $lifecycle->processDueAuctions(1);
+    self::assertSame([(int) $this->auction->id()], \Drupal::state()->get('marketplace_auction.last_batch')['failed_ids']);
+    $result = $lifecycle->processDueAuctions(1);
     self::assertSame(1, $result['closed']);
+    $lifecycle->processDueAuctions(1);
+    $lifecycle->processDueAuctions(1);
+    self::assertSame([(int) $this->auction->id()], \Drupal::state()->get('marketplace_auction.last_batch')['failed_ids']);
     self::assertNull($this->getSettlement());
     self::assertSame('open', $this->reloadAuction()->get('status')->value);
     self::assertNotNull($this->container->get('marketplace_auction.settlement_manager')->getSettlement((int) $valid->id()));
+  }
+
+  public function testScheduledClosureRetriesAfterConcurrentWriter(): void {
+    $db = $this->container->get('database');
+    if ($db->driver() !== 'mysql') {
+      self::markTestSkipped('Requires the MySQL row-lock timeout used by DDEV.');
+    }
+    $auction = $this->replaceAuctionFixture([
+      'status' => Auction::STATUS_SCHEDULED, 'starts_at' => $this->clockTime + 10,
+      'ends_at' => $this->clockTime + 100,
+    ]);
+    $lifecycle = $this->container->get('marketplace_auction.lifecycle');
+    self::assertSame(0, $lifecycle->processDueAuctions()['opened']);
+    $this->clockTime += 10;
+    self::assertSame(1, $lifecycle->processDueAuctions()['opened']);
+    $this->placeBid($this->bidderA, 2500);
+    $this->clockTime = (int) $this->reloadAuction()->get('ends_at')->value + 1;
+
+    // Hold the same auction row as a separate bidding or closure request.
+    $peerKey = 'auction_lock_fixture';
+    \Drupal\Core\Database\Database::addConnectionInfo($peerKey, 'default', $db->getConnectionOptions());
+    $peer = \Drupal\Core\Database\Database::getConnection('default', $peerKey);
+    $timeout = (int) $db->query('SELECT @@SESSION.innodb_lock_wait_timeout')->fetchField();
+    $tx = $peer->startTransaction();
+    try {
+      $peer->select('marketplace_auction', 'a')->fields('a', ['id'])
+        ->condition('id', $auction->id())->forUpdate()->execute()->fetchField();
+      $db->query('SET SESSION innodb_lock_wait_timeout = 1');
+      self::assertSame(0, $lifecycle->processDueAuctions()['closed']);
+      self::assertContains((int) $auction->id(), \Drupal::state()->get('marketplace_auction.last_batch')['failed_ids']);
+      self::assertNull($this->getSettlement());
+    }
+    finally {
+      unset($tx);
+      $db->query('SET SESSION innodb_lock_wait_timeout = ' . $timeout);
+      \Drupal\Core\Database\Database::removeConnection($peerKey);
+    }
+    self::assertSame(1, $lifecycle->processDueAuctions()['closed']);
+    $settlement = $this->getSettlement();
+    self::assertTrue($settlement->isSold());
+    self::assertEquals($this->bidderA->id(), $settlement->get('winner_id')->target_id);
+    self::assertSame(0, $lifecycle->processDueAuctions()['closed']);
+    self::assertEquals($settlement->id(), $this->getSettlement()->id());
   }
 
   public function testSoldAuctionSettlement(): void {

@@ -26,30 +26,10 @@ final class AuctionLifecycle {
    */
   public function processDueAuctions(int $limit = 100): array {
 
-    $storage = $this->entityTypeManager
-      ->getStorage('marketplace_auction');
-
     $now = $this->time->getCurrentTime();
-
-    $closing = $storage->getQuery()
-      ->accessCheck(FALSE)
-      ->condition('status', [
-        Auction::STATUS_OPEN,
-        Auction::STATUS_SCHEDULED,
-      ], 'IN')
-      ->condition('ends_at', $now, '<=')
-      ->sort('ends_at', 'ASC')
-      ->range(0, $limit)
-      ->execute();
-
-    $opening = $storage->getQuery()
-      ->accessCheck(FALSE)
-      ->condition('status', Auction::STATUS_SCHEDULED)
-      ->condition('starts_at', $now, '<=')
-      ->condition('ends_at', $now, '>')
-      ->sort('starts_at', 'ASC')
-      ->range(0, $limit)
-      ->execute();
+    $closing = $this->dueBatch('ends_at', $now, $limit);
+    $opening = $this->dueBatch('starts_at', $now, $limit);
+    $failed = [];
 
     $results = [
       'opened' => 0,
@@ -58,21 +38,49 @@ final class AuctionLifecycle {
     ];
 
     foreach (array_unique(array_merge(
-      array_values($closing),
-      array_values($opening)
+      array_keys($closing),
+      array_keys($opening)
     )) as $id) {
       try {
         $result = $this->processAuction((int) $id);
         $results[$result]++;
       }
       catch (\Exception $e) {
+        $failed[] = (int) $id;
         \Drupal::logger('marketplace_auction')->error('Auction @id could not transition (@type).', [
           '@id' => $id, '@type' => get_class($e),
         ]);
       }
     }
 
+    $state = \Drupal::state();
+    foreach (['ends_at' => $closing, 'starts_at' => $opening] as $field => $rows) {
+      $last = array_key_last($rows);
+      $state->set('marketplace_auction.cursor.' . $field, $last !== NULL && count($rows) === $limit
+        ? ['time' => (int) $rows[$last], 'id' => (int) $last] : NULL);
+    }
+    $state->set('marketplace_auction.last_batch', ['time' => $now, 'failed_ids' => $failed] + $results);
     return $results;
+  }
+
+  /**
+   * Pages through due transitions so a full batch of failures cannot block later IDs.
+   */
+  private function dueBatch(string $field, int $now, int $limit): array {
+    $query = $this->database->select('marketplace_auction', 'a')->fields('a', ['id', $field]);
+    if ($field === 'starts_at') {
+      $query->condition('status', Auction::STATUS_SCHEDULED)->condition('ends_at', $now, '>');
+    }
+    else {
+      $query->condition('status', [Auction::STATUS_OPEN, Auction::STATUS_SCHEDULED], 'IN');
+    }
+    $cursor = \Drupal::state()->get('marketplace_auction.cursor.' . $field);
+    if ($cursor) {
+      $after = $query->andConditionGroup()->condition($field, $cursor['time'])->condition('id', $cursor['id'], '>');
+      $query->condition($query->orConditionGroup()->condition($field, $cursor['time'], '>')->condition($after));
+    }
+    return $query->condition($field, $now, '<=')->orderBy($field)->orderBy('id')
+      ->range(0, $limit)->execute()->fetchAllKeyed();
   }
 
   /**

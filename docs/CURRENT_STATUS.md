@@ -10,6 +10,24 @@ A buyer can submit a single pending seller application at `/seller/apply`. Admin
 
 Isolated functional tests exercised admin-only and visitor policies, test-mail capture with verification enabled, bidding permission, pending application restrictions, authorized approval, suspension, and payment-page access. Deliverability from the production mail system and the production seller payout policy remain launch decisions. The current integration supports US test onboarding.
 
+## Deployment and monitoring
+
+Deploy the reviewed configuration for the buyer and seller account menus, the seller role, carrier choices and the administrator's seller view. Rebuild Drupal caches as part of deployment. Keep `payment_routing_enabled` off. The signed duplicate and independent HTTP completion tests run on disposable orders with a local Stripe transport.
+
+Run `ddev drush marketplace:settlement-status --format=json` for a read-only operational report. It shows last cron time, the request-triggered cron interval in seconds, opening and closing backlog, oldest overdue close, worker and store readiness, unmapped sales and the last batch results. Times are Unix timestamps. The first 25 pending IDs identify **settlements**. A null last batch means that no batch has recorded telemetry yet. Use the Drupal logs for failures from earlier runs.
+
+The December 13 read-only local check found the published USD store, an unset worker, zero due opens or closes, and four sold settlements awaiting order handoff (1, 9, 10, 12). Request-triggered cron was disabled locally. The repository exports a three-hour interval. The last recorded cron was December 11 at 04:13 UTC. An external launch scheduler and its cadence still need confirmation.
+
+Before launch, assign an operator, set up an external scheduler to run `vendor/bin/drush --uri=<site-url> cron` for the intended site, and verify repeated successful runs. Choose the interval to meet the promised end-of-auction and checkout-availability timing. Allow for the handoff running on a subsequent cron invocation. Watch last cron age, oldest overdue close and the number of pending sold settlements against that interval. Check worker and store readiness whenever pending sales grow.
+
+Review historical pending IDs before enabling the worker. Configure `marketplace_order.settings.store_uuid` for the published USD store and `worker_uuid` for a dedicated active non-superuser with the `marketplace_order_worker` role. Each handoff run attempts up to 25 unmapped sales. Auction lifecycle runs page independently through up to 100 due opens and 100 due closes. Full batches advance past failed records and wrap for retry. Emptying the worker UUID pauses future order creation.
+
+For a failure, match the auction or settlement ID in the status report to the `marketplace_auction` or `marketplace_order` log channel. Inspect the winning bid, seller, currency, store configuration and worker permissions. Correct the verified cause and let cron retry. Verify the order mapping, winner and financial agreement before directing the buyer to checkout. Escalate inconsistent historical bid or financial evidence to the operator who owns it. The payment handoff describes separate payment-status and recovery procedures. [Payment reliability handoff](payment-reliability-handoff.md)
+
+Settlement handoff uses the order module’s cron hook. Finance reconciliation uses the separate `marketplace_finance_reconciliation` queue with a 30-second cron budget. Its worker delays transient failures for five minutes within the item's retry window. Review the finance log and payment status for a persistent mismatch. Running site cron can advance both auction and financial work.
+
+On December 13 the status command was discoverable through Drush help and executed against DDEV. Isolated tests held an auction row lock from a second database connection, observed a failed close and retried after release. The auction closed once. Handoff tests exercised an invalid store, then a successful retry that produced one mapped order and financial agreement. The full custom functional, kernel and unit suites passed on the existing installation (130 tests, 1,901 assertions, 95 deprecations). All 152 custom PHP, module and install files passed PHP lint.
+
 ## Auction marketplace checkpoint, December 8, 2026
 
 The main checkout started clean on `feat/stripe-connect` at `1de28d9`, aligned with its local origin tracking ref. The separate `feat/auction-experience` worktree was clean at `22ac53b`. Since that older checkpoint, `fa448e4` closed the native gateway fallback and `1de28d9` recorded a successful sandbox checkout for order 7. The earlier storefront notes below are historical.

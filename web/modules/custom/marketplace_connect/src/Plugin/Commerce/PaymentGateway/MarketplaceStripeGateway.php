@@ -204,11 +204,16 @@ final class MarketplaceStripeGateway extends StripePaymentElement {
     // A previous worker may have recorded the payment and then stopped
     // before advancing checkout. Re-read under a row lock before placement.
     $db = \Drupal::database();
-    $tx = $db->startTransaction();
+    // Commerce releases its update lock when saving the paid balance. Acquire
+    // it again before taking the SQL row lock, following the return route's
+    // lock order even if the notification is now completing checkout.
+    $orders = $this->entityTypeManager->getStorage('commerce_order');
+    $orders->loadForUpdate((int) $order->id());
     try {
+      $tx = $db->startTransaction();
       $db->select('commerce_order', 'o')->fields('o', ['order_id'])
         ->condition('order_id', $order->id())->forUpdate()->execute()->fetchField();
-      $fresh = $this->entityTypeManager->getStorage('commerce_order')->loadUnchanged($order->id());
+      $fresh = $orders->loadUnchanged($order->id());
       if (!$fresh || !$fresh->isPaid()) {
         throw new PaymentGatewayException('Settled checkout requires a fully paid order.');
       }
@@ -217,8 +222,14 @@ final class MarketplaceStripeGateway extends StripePaymentElement {
       return $inCheckout ? $this->placeOrder($fresh) : 'complete';
     }
     catch (\Throwable $e) {
-      $tx->rollBack();
+      if (isset($tx)) {
+        $tx->rollBack();
+      }
       throw $e;
+    }
+    finally {
+      unset($tx);
+      $orders->releaseLock((int) $order->id());
     }
   }
 

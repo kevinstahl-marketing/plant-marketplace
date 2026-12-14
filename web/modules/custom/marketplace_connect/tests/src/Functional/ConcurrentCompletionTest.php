@@ -44,7 +44,7 @@ final class ConcurrentCompletionTest extends BrowserTestBase {
     $item->save();
     $order = Order::create(['type' => 'auction_order', 'store_id' => $this->createStore(mail: 'test@example.com'),
       'uid' => $buyer->id(), 'order_items' => [$item], 'payment_gateway' => 'fixture',
-      'checkout_flow' => 'default', 'checkout_step' => 'payment']);
+      'checkout_flow' => 'default', 'checkout_step' => 'order_information']);
     $order->save();
     $id = (int) $order->id();
     $owner = $this->drupalCreateUser();
@@ -67,6 +67,15 @@ final class ConcurrentCompletionTest extends BrowserTestBase {
       'settlement_id' => $settlement->id(), 'seller_id' => $seller->id(), 'buyer_id' => $buyer->id(), 'order_id' => $id,
       'currency' => 'USD', 'merchandise_amount' => 1000, 'commission_bps' => 1000,
       'commission_amount' => 100, 'seller_proceeds' => 900, 'commission_source' => 'fixture', 'created' => time()])->execute();
+    $this->drupalGet('account/auction-bids');
+    $this->assertSession()->pageTextContains('Won');
+    $this->clickLink('My auction wins');
+    $this->assertSession()->linkByHrefExists('/checkout/' . $id);
+    $this->clickLink('Continue to checkout');
+    $this->assertSession()->statusCodeEquals(200);
+    $this->assertSession()->addressMatches("~/checkout/$id(?:/|$)~");
+    $order = $this->container->get('entity_type.manager')->getStorage('commerce_order')->loadUnchanged($id);
+    $order->set('checkout_step', 'payment')->set('payment_gateway', 'fixture')->save();
     $plan = new PaymentRoutingPlan($id, (int) $agreement, (int) $seller->id(), 'acct_platform', 'acct_seller', 'fixture', 'test',
       new PaymentAllocation('USD', 1000, 0, 0, 100, 900, 1000));
     $attempts = $this->container->get('marketplace_connect.payment_attempt_manager');
@@ -78,10 +87,6 @@ final class ConcurrentCompletionTest extends BrowserTestBase {
       'object' => 'payment_intent', 'id' => 'pi_fixture1', 'livemode' => FALSE, 'amount_received' => 1000,
       'status' => 'succeeded', 'latest_charge' => 'ch_fixture', 'payment_method' => 'pm_fixture',
     ]);
-    $this->drupalGet('account/auction-bids');
-    $this->assertSession()->pageTextContains('Won');
-    $this->clickLink('My auction wins');
-    $this->assertSession()->linkByHrefExists('/checkout/' . $id);
     $http = new Client(['allow_redirects' => FALSE, 'http_errors' => FALSE, 'timeout' => 25,
       'headers' => ['User-Agent' => drupal_generate_test_ua($this->databasePrefix)]]);
     $body = json_encode(['type' => 'payment_intent.succeeded', 'object' => 'event', 'id' => 'evt_fixture',
@@ -119,6 +124,16 @@ final class ConcurrentCompletionTest extends BrowserTestBase {
     $before = $records();
     self::assertSame('settled', $before['marketplace_connect_payment_attempt'][0]['status']);
     self::assertSame('completed', $before['commerce_payment'][0]['state']);
+    $lock = $this->container->get('lock');
+    $name = 'marketplace_connect.payment_order.' . $id;
+    self::assertTrue($lock->acquire($name));
+    try {
+      self::assertSame(503, $http->post($endpoint, $delivery)->getStatusCode());
+      self::assertSame($before, $records());
+    }
+    finally {
+      $lock->release($name);
+    }
     self::assertSame(200, $http->post($endpoint, $delivery)->getStatusCode());
     self::assertSame($before, $records());
     $order = $this->container->get('entity_type.manager')->getStorage('commerce_order')->loadUnchanged($id);

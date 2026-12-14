@@ -1,5 +1,13 @@
 # Plant Marketplace — Development Handoff
 
+## Dependency verification, December 13, 2026
+
+Composer reported 37 advisories across 13 packages in the previous lockfile. The updated lock stays on Drupal 11.4, advances core from 11.4.10 to 11.4.14 and updates 19 packages in total. The regenerated lock passes `composer validate` and `composer audit --locked`. A clean, separate installation passed the production platform requirements on PHP 8.4.18. [Drupal security advisories](https://www.drupal.org/security)
+
+The full custom suite on the patched installation passed 131 tests and 1,925 assertions with 94 deprecations. The browser tests used nginx/PHP-FPM and all database fixtures used the isolated test database. Read-only discovery on the retained site found the finance queue using Drupal’s database backend, with zero items and a 30-second cron budget.
+
+Deploy these versions from the committed lockfile. The existing DDEV installation was preserved for the retained payment evidence. Rehearse the dependency install, database updates and cache rebuild on a deployment copy before applying them to the target site. Keep the settlement worker paused until the historical pending sales have been reviewed.
+
 ## Launch decisions and operator checks, December 13, 2026
 
 | Area | Verified behavior | Remaining launch decision or check |

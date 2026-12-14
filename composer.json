@@ -111,6 +111,6 @@
         }
     },
     "require-dev": {
-        "drupal/core-dev": "11.4.10"
+        "drupal/core-dev": "11.4.14"
     }
 }

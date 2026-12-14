@@ -4,6 +4,8 @@
 
 Commerce releases its update lock when it saves the paid balance. The return and notification handlers now reacquire that lock before taking the placement row lock. The browser test follows the winner’s checkout link, overlaps both HTTP requests and forces a retryable 503 by holding the payment lock. After release, the identical signed request returns 200. The payment, settlement mapping, agreement and attempt rows and the snapshot and refund proposal counts match before and after both deliveries. Four isolated runs passed with 40 assertions each using a local fixture transport.
 
+Run the overlap suite against a concurrently served site. For DDEV, point `SIMPLETEST_BASE_URL` at the web service and `SIMPLETEST_DB` at the separate `marketplace_test` database. In a clean patched build, PHP’s built-in development server intermittently returned 500 because the test lock timed out waiting for a second HTTP worker. Under nginx/PHP-FPM, three consecutive targeted runs observed contention, redirected the buyer and passed all 40 assertions. Keep the lock assertion enabled so a serialized HTTP run fails visibly.
+
 A December 13 read-only check found one stored payment each for orders 6 and 7. Order 7 still has a settled reservation, matched reconciliation, a 3,250-cent observed transfer and a 121-cent fee. Effective mode was test, routing and the dedicated gateway were disabled, the temporary listener file and documented local override markers were absent, and the host and web container had no Stripe process.
 
 ## Current acceptance status, December 10, 2026

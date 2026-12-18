@@ -1,0 +1,7 @@
+services:
+  marketplace_notifications.delivery:
+    class: Drupal\marketplace_notifications\Service\NoticeDelivery
+    arguments: ['@database', '@entity_type.manager', '@config.factory', '@plugin.manager.mail', '@datetime.time', '@state', '@marketplace_order.sales', '@logger.channel.marketplace_notifications']
+  logger.channel.marketplace_notifications:
+    parent: logger.channel_base
+    arguments: ['marketplace_notifications']

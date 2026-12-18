@@ -29,7 +29,7 @@ use Stripe\HttpClient\ClientInterface;
 #[PreserveGlobalState(FALSE)]
 final class WinnerLifecycleTest extends SaleKernelTestBase {
 
-  protected static $modules = ['commerce_tax', 'marketplace_connect', 'marketplace_autopay'];
+  protected static $modules = ['commerce_tax', 'marketplace_connect', 'marketplace_autopay', 'marketplace_notifications'];
 
   private int $now;
   private int $buyer;
@@ -51,6 +51,9 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     }
     $this->container->set('datetime.time', $clock);
     $this->installSaleSchema();
+    $this->installSchema('marketplace_notifications', ['marketplace_notice']);
+    $this->installConfig(['marketplace_notifications']);
+    $this->container->get('state')->set('marketplace_notifications.first_settlement', 1);
     $this->createUser([], 'reserved_admin');
     $this->installConfig(['commerce_payment', 'commerce_tax', 'marketplace_autopay']);
     $this->installSchema('marketplace_connect', ['marketplace_connect_account', 'marketplace_connect_payment_attempt', 'marketplace_connect_refund_proposal']);
@@ -244,6 +247,14 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
       ->condition('order_id', $this->orderId)->execute()->fetchAssoc();
   }
 
+  private function notices(): array {
+    $delivery = $this->container->get('marketplace_notifications.delivery');
+    $delivery->collectSales();
+    $delivery->collectSales();
+    return $this->container->get('database')->select('marketplace_notice', 'n')->fields('n', ['kind'])
+      ->orderBy('kind')->execute()->fetchCol();
+  }
+
   public function testProxyWinner(): void {
     $this->win();
     $worker = $this->container->get('marketplace_autopay.worker');
@@ -276,6 +287,7 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     self::assertSame('matched', $finance->reconcile($payment)['reconciliation_status']);
     $finance->reconcile($payment);
     self::assertTrue($this->container->get('marketplace_order.sales')->canShip($order));
+    self::assertSame(['fulfill', 'outbid', 'paid', 'published', 'sold', 'won'], $this->notices());
     foreach (['marketplace_connect_payment_attempt', 'marketplace_finance_transaction', 'marketplace_finance_payment_snapshot'] as $table) {
       self::assertSame(1, (int) $this->container->get('database')->select($table)->countQuery()->execute()->fetchField());
     }
@@ -343,6 +355,8 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     $worker->run();
     self::assertSame('manual', $this->job()['status']);
     self::assertSame($outcome === 'card_declined' ? 'declined' : $outcome, $this->job()['reason']);
+    self::assertContains($outcome === 'card_declined' ? 'payment_required' : 'authenticate', $this->notices());
+    self::assertNotContains('fulfill', $this->notices());
     $order = Order::load($this->orderId);
     $gateway = PaymentGateway::load('fixture')->getPlugin();
     self::assertSame('pi_winner', $gateway->createPaymentIntent($order)->id);

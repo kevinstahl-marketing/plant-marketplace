@@ -1,0 +1,255 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\marketplace_notifications\Service;
+
+use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Core\Config\ConfigFactoryInterface;
+use Drupal\Core\Database\Connection;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Mail\MailManagerInterface;
+use Drupal\Core\Session\AccountInterface;
+use Drupal\Core\State\StateInterface;
+use Drupal\Core\Url;
+use Drupal\marketplace_auction\Entity\Auction;
+use Drupal\marketplace_auction\Entity\AuctionSettlement;
+use Drupal\marketplace_order\Service\FulfillmentGuard;
+use Drupal\marketplace_order\Service\SellerSales;
+use Drupal\marketplace_seller\Entity\Seller;
+use Psr\Log\LoggerInterface;
+
+/**
+ * Persists account events and hands them to Drupal mail outside sale requests.
+ */
+final class NoticeDelivery {
+
+  public function __construct(
+    private readonly Connection $db,
+    private readonly EntityTypeManagerInterface $entities,
+    private readonly ConfigFactoryInterface $config,
+    private readonly MailManagerInterface $mail,
+    private readonly TimeInterface $time,
+    private readonly StateInterface $state,
+    private readonly SellerSales $sales,
+    private readonly LoggerInterface $logger,
+  ) {}
+
+  /**
+   * Replays of an event preserve its original recipient and delivery state.
+   */
+  public function record(string $kind, int $subject, int $uid, int $sequence = 0): void {
+    $this->db->merge('marketplace_notice')
+      ->insertFields([
+        'kind' => $kind,
+        'subject_id' => $subject,
+        'uid' => $uid,
+        'status' => 'pending',
+        'available' => $this->time->getCurrentTime(),
+      ])->key('event_key', implode('.', [$kind, $subject, $uid, $sequence]))->execute();
+  }
+
+  /**
+   * Discovers durable sale events independently of the payment transaction.
+   */
+  public function collectSales(): void {
+    $first = $this->state->get('marketplace_notifications.first_settlement');
+    if ($first === NULL) {
+      return;
+    }
+    $cursor = $this->state->get('marketplace_notifications.cursor', 0);
+    $query = $this->db->select('marketplace_order_settlement', 'm');
+    $query->join('marketplace_auction_settlement', 's', 's.id = m.settlement_id');
+    $query->join('commerce_order', 'o', 'o.order_id = m.order_id AND o.uid = s.winner_id');
+    $query->join('marketplace_seller', 'g', 'g.id = s.seller_profile_id');
+    $rows = $query->fields('m', ['order_id', 'settlement_id'])
+      ->fields('s', ['winner_id'])->fields('g', ['user_id'])
+      ->condition('m.settlement_id', $first, '>=')
+      ->condition('m.settlement_id', $cursor, '>')
+      ->condition('s.outcome', AuctionSettlement::OUTCOME_SOLD)
+      ->condition('o.type', 'auction_order')->condition('o.state', 'canceled', '<>')
+      ->orderBy('m.settlement_id')->range(0, 25)->execute()->fetchAll();
+    foreach ($rows as $row) {
+      $cursor = (int) $row->settlement_id;
+      $id = (int) $row->order_id;
+      try {
+        $this->record('won', $id, (int) $row->winner_id);
+        $this->record('sold', $id, (int) $row->user_id);
+        $order = $this->entities->getStorage('commerce_order')->load($id);
+        if (!$order || (int) $order->getCustomerId() !== (int) $row->winner_id) {
+          continue;
+        }
+        $action = $this->paymentAction($id);
+        if ($action && $order->getState()->getId() === 'draft' && !$order->isPaid()) {
+          $this->record($action, $id, (int) $row->winner_id);
+        }
+        if (in_array($order->getState()->getId(), ['fulfillment', 'completed'], TRUE) && FulfillmentGuard::paid($order)) {
+          $this->record('paid', $id, (int) $row->winner_id);
+        }
+        if ($order->getState()->getId() === 'fulfillment' && FulfillmentGuard::paid($order)) {
+          $this->record('fulfill', $id, (int) $row->user_id);
+        }
+        if ($order && $this->shipped($order)) {
+          $this->record('shipped', $id, (int) $row->winner_id);
+        }
+      }
+      catch (\Exception $exception) {
+        $this->logger->error('Notice collection failed for order @order (@type).', [
+          '@order' => $id, '@type' => get_class($exception),
+        ]);
+      }
+    }
+    $this->state->set('marketplace_notifications.cursor', count($rows) === 25 ? $cursor : 0);
+  }
+
+  private function paymentAction(int $id): ?string {
+    if (!\Drupal::moduleHandler()->moduleExists('marketplace_autopay')) {
+      return NULL;
+    }
+    $reason = $this->db->select('marketplace_autopay_review', 'r')->fields('r', ['reason'])
+      ->condition('order_id', $id)->condition('status', 'manual')->execute()->fetchField();
+    return match ($reason) {
+      'authentication_required' => 'authenticate',
+      'declined', 'review_required', 'disabled', 'canceled' => 'payment_required',
+      default => NULL,
+    };
+  }
+
+  /**
+   * Claims each message before delivery, retaining ambiguous sends for review.
+   */
+  public function dispatch(): void {
+    if ($this->db->inTransaction() || $this->config->get('marketplace_notifications.settings')->get('delivery_enabled') !== TRUE) {
+      return;
+    }
+    $now = $this->time->getCurrentTime();
+    $rows = $this->db->select('marketplace_notice', 'n')->fields('n')
+      ->condition('status', 'pending')->condition('available', $now, '<=')
+      ->orderBy('available')->orderBy('event_key')->range(0, 25)->execute()->fetchAll();
+    foreach ($rows as $notice) {
+      $claim = $this->db->update('marketplace_notice')->fields(['status' => 'sending', 'available' => $now])
+        ->expression('attempts', 'attempts + 1')->condition('event_key', $notice->event_key)
+        ->condition('attempts', $notice->attempts)->condition('available', $now, '<=')->condition('status', 'pending')->execute();
+      if (!$claim) {
+        continue;
+      }
+      $available = $now;
+      try {
+        $status = $this->deliver($notice);
+        if ($status === 'pending') {
+          $status = $notice->attempts >= 4 ? 'failed' : 'pending';
+          $available += 300;
+        }
+      }
+      catch (\Throwable $e) {
+        // The transport might have accepted the message before throwing.
+        $status = 'review';
+      }
+      if (in_array($status, ['failed', 'review'], TRUE)) {
+        $this->logger->error('Inspect notification @event with status @status.', [
+          '@event' => $notice->event_key, '@status' => $status,
+        ]);
+      }
+      $this->db->update('marketplace_notice')->fields(['status' => $status, 'available' => $available])
+        ->condition('event_key', $notice->event_key)->condition('status', 'sending')->execute();
+    }
+  }
+
+  /**
+   * Resolves the current recipient and authorizes the link before transport.
+   */
+  private function deliver(object $notice): string {
+    $account = $this->entities->getStorage('user')->loadUnchanged($notice->uid);
+    if (!$account || !$account->isAuthenticated() || !$account->isActive() || !$account->getEmail()) {
+      return 'skipped';
+    }
+    $link = $this->link($notice->kind, (int) $notice->subject_id, $account);
+    if (!$link || !$link->access($account)) {
+      return 'skipped';
+    }
+    $template = $this->config->get('marketplace_notifications.settings')->get('templates.' . $notice->kind);
+    if (empty($template['subject']) || empty($template['body'])) {
+      return 'failed';
+    }
+    $result = $this->mail->mail('marketplace_notifications', $notice->kind, $account->getEmail(),
+      $account->getPreferredLangcode(), [
+        'subject' => $template['subject'],
+        'body' => $template['body'],
+        'link' => $link->setAbsolute()->toString(),
+      ]);
+    return match ($result['result'] ?? NULL) {
+      TRUE => 'sent',
+      FALSE => 'pending',
+      default => 'review',
+    };
+  }
+
+  private function link(string $kind, int $id, AccountInterface $account): ?Url {
+    $uid = (int) $account->id();
+    if (in_array($kind, ['approved', 'rejected'], TRUE)) {
+      $seller = $this->entities->getStorage('marketplace_seller')->load($id);
+      $required = $kind === 'approved' ? Seller::STATUS_ACTIVE : Seller::STATUS_REJECTED;
+      if (!$seller || $seller->getUserId() !== $uid || $seller->get('status')->value !== $required) {
+        return NULL;
+      }
+      return $kind === 'approved' ? Url::fromRoute('marketplace_seller.profile')
+        : Url::fromRoute('entity.user.canonical', ['user' => $uid]);
+    }
+    if (in_array($kind, ['scheduled', 'published', 'outbid'], TRUE)) {
+      $auction = $this->entities->getStorage('marketplace_auction')->load($id);
+      if (!$auction) {
+        return NULL;
+      }
+      if ($kind === 'outbid') {
+        $leader = $auction->get('leading_bid_id')->entity;
+        if (!$leader || (int) $leader->get('bidder_id')->target_id === $uid || !$auction->isOpen($this->time->getCurrentTime())) {
+          return NULL;
+        }
+      }
+      else {
+        $required = $kind === 'scheduled' ? Auction::STATUS_SCHEDULED : Auction::STATUS_OPEN;
+        if ($auction->getSellerId() !== $uid || $auction->get('status')->value !== $required) {
+          return NULL;
+        }
+      }
+      return Url::fromRoute('marketplace_auction.detail', ['marketplace_auction' => $id]);
+    }
+    $order = $this->entities->getStorage('commerce_order')->load($id);
+    if (!$order || $order->bundle() !== 'auction_order' || $order->getState()->getId() === 'canceled') {
+      return NULL;
+    }
+    if (in_array($kind, ['sold', 'fulfill'], TRUE)) {
+      if (!$this->sales->owns($account, $id) || ($kind === 'fulfill' &&
+        ($order->getState()->getId() !== 'fulfillment' || !FulfillmentGuard::paid($order)))) {
+        return NULL;
+      }
+      return Url::fromRoute('marketplace_order.sale', ['sale' => $id]);
+    }
+    if (in_array($kind, ['authenticate', 'payment_required'], TRUE)
+      && ($order->getState()->getId() !== 'draft' || $order->isPaid() || $this->paymentAction($id) !== $kind)) {
+      return NULL;
+    }
+    if ($kind === 'paid' && (!in_array($order->getState()->getId(), ['fulfillment', 'completed'], TRUE)
+      || !FulfillmentGuard::paid($order))) {
+      return NULL;
+    }
+    if ((int) $order->getCustomerId() !== $uid || ($kind === 'shipped' && !$this->shipped($order))) {
+      return NULL;
+    }
+    return Url::fromRoute('marketplace_order.wins');
+  }
+
+  private function shipped(\Drupal\commerce_order\Entity\OrderInterface $order): bool {
+    if ($order->getState()->getId() !== 'completed' || !$order->hasField('shipments') || $order->get('shipments')->isEmpty()) {
+      return FALSE;
+    }
+    foreach ($order->get('shipments') as $item) {
+      $shipment = $item->entity;
+      if (!$shipment || (int) $shipment->getOrderId() !== (int) $order->id() || $shipment->getState()->getId() !== 'shipped') {
+        return FALSE;
+      }
+    }
+    return TRUE;
+  }
+
+}

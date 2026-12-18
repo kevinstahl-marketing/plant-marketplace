@@ -1,0 +1,76 @@
+<?php
+
+declare(strict_types=1);
+
+use Drupal\marketplace_auction\Entity\Auction;
+use Drupal\marketplace_seller\Entity\Seller;
+
+/**
+ * Implements hook_cron().
+ */
+function marketplace_notifications_cron(): void {
+  $delivery = \Drupal::service('marketplace_notifications.delivery');
+  $delivery->collectSales();
+  $delivery->dispatch();
+}
+
+/**
+ * Implements hook_ENTITY_TYPE_update() for sellers.
+ */
+function marketplace_notifications_marketplace_seller_update(Seller $seller): void {
+  $old = $seller->getOriginal();
+  if ($old?->get('status')->value !== Seller::STATUS_PENDING) {
+    return;
+  }
+  $kind = match ($seller->get('status')->value) {
+    Seller::STATUS_ACTIVE => 'approved',
+    Seller::STATUS_REJECTED => 'rejected',
+    default => NULL,
+  };
+  if ($kind) {
+    \Drupal::service('marketplace_notifications.delivery')->record($kind, (int) $seller->id(), $seller->getUserId());
+  }
+}
+
+/**
+ * Implements hook_ENTITY_TYPE_insert() for auctions published on creation.
+ */
+function marketplace_notifications_marketplace_auction_insert(Auction $auction): void {
+  $kind = match ($auction->get('status')->value) {
+    Auction::STATUS_SCHEDULED => 'scheduled',
+    Auction::STATUS_OPEN => 'published',
+    default => NULL,
+  };
+  if ($kind) {
+    \Drupal::service('marketplace_notifications.delivery')->record($kind, (int) $auction->id(), $auction->getSellerId());
+  }
+}
+
+/**
+ * Implements hook_ENTITY_TYPE_update() for auctions.
+ */
+function marketplace_notifications_marketplace_auction_update(Auction $auction): void {
+  $old = $auction->getOriginal();
+  $status = $auction->get('status')->value;
+  if (!$old || !in_array($status, [Auction::STATUS_SCHEDULED, Auction::STATUS_OPEN], TRUE)) {
+    return;
+  }
+  $delivery = \Drupal::service('marketplace_notifications.delivery');
+  if ($status !== $old->get('status')->value) {
+    marketplace_notifications_marketplace_auction_insert($auction);
+  }
+  $previous = $old->get('leading_bid_id')->entity;
+  $leader = $auction->get('leading_bid_id')->entity;
+  if ($previous && $leader && (int) $previous->get('bidder_id')->target_id !== (int) $leader->get('bidder_id')->target_id) {
+    $delivery->record('outbid', (int) $auction->id(), (int) $previous->get('bidder_id')->target_id, (int) $leader->id());
+  }
+}
+
+/**
+ * Implements hook_mail().
+ */
+function marketplace_notifications_mail(string $key, array &$message, array $params): void {
+  $message['subject'] = $params['subject'];
+  $message['body'][] = $params['body'];
+  $message['body'][] = $params['link'];
+}

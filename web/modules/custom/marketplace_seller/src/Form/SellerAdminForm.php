@@ -82,6 +82,7 @@ final class SellerAdminForm extends FormBase {
       '#title' => $this->t('Seller status'),
       '#options' => [
         Seller::STATUS_PENDING => $this->t('Pending approval'),
+        Seller::STATUS_REJECTED => $this->t('Application declined'),
         Seller::STATUS_ACTIVE => $this->t('Active'),
         Seller::STATUS_SUSPENDED => $this->t('Suspended'),
       ],
@@ -184,6 +185,11 @@ final class SellerAdminForm extends FormBase {
       }
 
       $previousStatus = $seller->get('status')->value;
+
+      if ($form_state->getValue('status') === Seller::STATUS_REJECTED
+        && !in_array($previousStatus, [Seller::STATUS_PENDING, Seller::STATUS_REJECTED], TRUE)) {
+        throw new \DomainException('Only a pending application can be declined.');
+      }
 
       foreach ([
         'name',

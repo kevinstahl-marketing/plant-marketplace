@@ -1,0 +1,19 @@
+marketplace_notifications.settings:
+  type: config_object
+  label: 'Marketplace notification templates'
+  mapping:
+    delivery_enabled:
+      type: boolean
+      label: 'Allow outbound delivery of marketplace notices'
+    templates:
+      type: sequence
+      label: 'Messages by event'
+      sequence:
+        type: mapping
+        mapping:
+          subject:
+            type: label
+            label: 'Subject'
+          body:
+            type: text
+            label: 'Message before account link'

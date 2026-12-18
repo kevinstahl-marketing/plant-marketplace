@@ -1,0 +1,56 @@
+<?php
+
+/**
+ * @file
+ * Installs the marketplace notification ledger.
+ */
+
+/**
+ * Implements hook_schema().
+ */
+function marketplace_notifications_schema(): array {
+  return [
+    'marketplace_notice' => [
+      'description' => 'Account notices and transport acceptance state.',
+      'fields' => [
+        'event_key' => ['type' => 'varchar_ascii', 'length' => 120, 'not null' => TRUE],
+        'kind' => ['type' => 'varchar_ascii', 'length' => 32, 'not null' => TRUE],
+        'subject_id' => ['type' => 'int', 'unsigned' => TRUE, 'not null' => TRUE],
+        'uid' => ['type' => 'int', 'unsigned' => TRUE, 'not null' => TRUE],
+        'status' => ['type' => 'varchar_ascii', 'length' => 16, 'not null' => TRUE],
+        'attempts' => ['type' => 'int', 'unsigned' => TRUE, 'not null' => TRUE, 'default' => 0],
+        'available' => ['type' => 'int', 'not null' => TRUE],
+      ],
+      'primary key' => ['event_key'],
+      'indexes' => ['dispatch' => ['status', 'available']],
+    ],
+  ];
+}
+
+/**
+ * Implements hook_install().
+ */
+function marketplace_notifications_install(): void {
+  $query = \Drupal::database()->select('marketplace_auction_settlement', 's');
+  $query->addExpression('MAX(s.id)');
+  \Drupal::state()->set('marketplace_notifications.first_settlement', 1 + (int) $query->execute()->fetchField());
+}
+
+/**
+ * Implements hook_uninstall().
+ */
+function marketplace_notifications_uninstall(): void {
+  \Drupal::state()->deleteMultiple(['marketplace_notifications.first_settlement', 'marketplace_notifications.cursor']);
+}
+
+/**
+ * Keeps existing installations closed to outbound mail on upgrade.
+ */
+function marketplace_notifications_update_11001(): void {
+  $name = 'marketplace_notifications.settings';
+  $config = \Drupal::configFactory()->getEditable($name);
+  $defaults = new \Drupal\Core\Config\FileStorage(\Drupal::service('extension.list.module')->getPath('marketplace_notifications') . '/config/install');
+  $config->set('delivery_enabled', FALSE)
+    ->set('langcode', $config->get('langcode') ?: 'en')
+    ->set('templates', ($config->get('templates') ?? []) + $defaults->read($name)['templates'])->save();
+}

@@ -28,6 +28,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 class Seller extends ContentEntityBase {
 
   public const STATUS_PENDING = 'pending';
+  public const STATUS_REJECTED = 'rejected';
   public const STATUS_ACTIVE = 'active';
   public const STATUS_SUSPENDED = 'suspended';
 
@@ -60,6 +61,7 @@ class Seller extends ContentEntityBase {
       ->setLabel(t('Seller status'))
       ->setSetting('allowed_values', [
         self::STATUS_PENDING => 'Pending approval',
+        self::STATUS_REJECTED => 'Application declined',
         self::STATUS_ACTIVE => 'Active',
         self::STATUS_SUSPENDED => 'Suspended',
       ])

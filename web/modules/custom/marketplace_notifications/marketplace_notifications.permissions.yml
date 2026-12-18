@@ -1,0 +1,3 @@
+retry failed marketplace notices:
+  title: 'Requeue failed marketplace notifications'
+  restrict access: true

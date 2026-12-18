@@ -1,0 +1,7 @@
+name: Marketplace Notifications
+type: module
+description: Delivers account notices for marketplace auctions and sales.
+package: Marketplace
+core_version_requirement: ^11
+dependencies:
+  - marketplace_order:marketplace_order

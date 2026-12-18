@@ -1,0 +1,39 @@
+langcode: en
+delivery_enabled: false
+templates:
+  approved:
+    subject: 'Grower application approved'
+    body: 'Your grower application has been approved. Sign in to manage your store profile.'
+  rejected:
+    subject: 'Grower application decision'
+    body: 'Your grower application was declined. Contact the marketplace if you have questions about this decision.'
+  published:
+    subject: 'Your auction is open'
+    body: 'Your auction is open for bidding. Sign in to view the listing.'
+  scheduled:
+    subject: 'Your auction is scheduled'
+    body: 'Your auction has been scheduled. Sign in to review the start and end times.'
+  outbid:
+    subject: 'You have been outbid'
+    body: 'Another bidder leads this auction. Sign in to check the current price and closing time.'
+  won:
+    subject: 'You won an auction'
+    body: 'Your auction win is ready to view. Open My auction wins to continue to checkout or view your order if you have already paid.'
+  sold:
+    subject: 'Your auction sold'
+    body: 'Your auction has a winning buyer. Open the sale to review payment and fulfillment status.'
+  fulfill:
+    subject: 'Your sale is ready to ship'
+    body: 'Payment has been received. Open the sale to arrange shipment and record tracking.'
+  shipped:
+    subject: 'Your auction order has shipped'
+    body: 'The seller has shipped your order. Open My auction wins to view carrier and tracking details.'
+  paid:
+    subject: 'Payment received for your auction win'
+    body: 'Payment has been received. Open My auction wins to review your order.'
+  payment_required:
+    subject: 'Review payment for your auction win'
+    body: 'Your winning order needs your attention. Sign in and review the details before completing payment.'
+  authenticate:
+    subject: 'Authentication needed for your auction payment'
+    body: 'Your bank needs you to authenticate. Sign in and open your winning order to continue checkout.'

@@ -64,6 +64,21 @@ trait AuctionListingFormTrait {
       '#tree' => TRUE,
     ];
 
+    if (\Drupal::moduleHandler()->moduleExists('marketplace_autopay')) {
+      $cents = $auction?->get('flat_shipping_cents')->value;
+      $form['shipping']['flat_rate'] = [
+        '#type' => 'number', '#title' => $this->t('Flat shipping per auction (USD)'),
+        '#required' => TRUE, '#min' => '0', '#step' => '0.01',
+        '#default_value' => $cents === NULL ? NULL : sprintf('%d.%02d', intdiv((int) $cents, 100), $cents % 100),
+      ];
+      $form['shipping']['destinations'] = [
+        '#type' => 'select', '#title' => $this->t('Eligible shipping countries'),
+        '#multiple' => TRUE, '#required' => TRUE,
+        '#options' => \Drupal::service('country_manager')->getList(),
+        '#default_value' => array_filter(explode(',', (string) $auction?->get('shipping_destinations')->value)),
+      ];
+    }
+
     $measurements = [
       'pounds' => ['Pounds', 0, 110, 1],
       'ounces' => ['Ounces', 0, 15.99, 0.01],
@@ -213,6 +228,18 @@ trait AuctionListingFormTrait {
         }
       }
 
+      if (\Drupal::moduleHandler()->moduleExists('marketplace_autopay')) {
+        if (!preg_match('/^(\d{1,7})(?:\.(\d{1,2}))?$/D', (string) ($shipping['flat_rate'] ?? ''), $parts)) {
+          throw new \DomainException('Enter a flat shipping charge in dollars and cents.');
+        }
+        $countries = array_values($shipping['destinations'] ?? []);
+        if (!$countries || array_diff($countries, array_keys(\Drupal::service('country_manager')->getList()))) {
+          throw new \DomainException('Choose eligible shipping countries.');
+        }
+        sort($countries);
+        $values['flat_shipping_cents'] = (int) $parts[1] * 100 + (int) str_pad($parts[2] ?? '', 2, '0');
+        $values['shipping_destinations'] = implode(',', $countries);
+      }
       $form_state->set('validated_shipping', $values);
     }
     catch (\DomainException $exception) {

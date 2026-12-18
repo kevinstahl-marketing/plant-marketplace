@@ -164,7 +164,7 @@ final class BidForm extends FormBase {
 
     try {
       \Drupal::service('marketplace_auction.bid_manager')
-        ->placeBid($auctionId, $bidderId, $amount);
+        ->placeBid($auctionId, $bidderId, $amount, $form_state->get('confirmed_quote'));
 
       $this->messenger()->addStatus(
         $form_state->get('is_proxy')

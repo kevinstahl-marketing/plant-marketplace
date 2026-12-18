@@ -226,6 +226,8 @@ final class AuctionCreateForm extends FormBase {
         $shipping['package_width_mm'],
         $shipping['package_height_mm'],
         $shipping['handling_days'],
+        $shipping['flat_shipping_cents'] ?? NULL,
+        $shipping['shipping_destinations'] ?? NULL,
       );
 
       $auction = \Drupal::service('marketplace_auction.manager')

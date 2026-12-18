@@ -614,6 +614,8 @@ final class BidManagerTest extends KernelTestBase {
       'original_ends_at' => $this->clockTime + 900,
       'soft_close_window' => 300,
       'soft_close_extension' => 300,
+      'flat_shipping_cents' => 500,
+      'shipping_destinations' => 'US',
     ];
 
     foreach ($changes as $field => $value) {

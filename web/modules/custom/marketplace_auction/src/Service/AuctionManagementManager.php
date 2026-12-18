@@ -222,7 +222,7 @@ final class AuctionManagementManager {
 
           if ($shipping !== NULL) {
             foreach ($shipping->toFieldValues() as $field => $value) {
-              if ((int) $auction->get($field)->value !== (int) $value) {
+              if ((string) $auction->get($field)->value !== (string) $value) {
                 throw new \DomainException(
                   'Published shipping specifications cannot be changed.'
                 );

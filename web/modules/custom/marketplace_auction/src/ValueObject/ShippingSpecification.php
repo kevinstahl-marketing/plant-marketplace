@@ -15,7 +15,14 @@ final readonly class ShippingSpecification {
     public int $widthMm,
     public int $heightMm,
     public int $handlingDays,
+    public ?int $flatShippingCents = NULL,
+    public ?string $destinations = NULL,
   ) {
+    if (($flatShippingCents === NULL) !== ($destinations === NULL)
+      || ($flatShippingCents !== NULL && ($flatShippingCents < 0 || $flatShippingCents > 2147483647
+        || !preg_match('/^[A-Z]{2}(?:,[A-Z]{2})*$/D', $destinations)))) {
+      throw new \DomainException('Invalid flat shipping terms.');
+    }
     if ($weightGrams < 1 || $weightGrams > 50000) {
       throw new \DomainException('Invalid package weight.');
     }
@@ -75,6 +82,10 @@ final readonly class ShippingSpecification {
       'package_width_mm' => $this->widthMm,
       'package_height_mm' => $this->heightMm,
       'handling_days' => $this->handlingDays,
+      ...($this->flatShippingCents === NULL ? [] : [
+        'flat_shipping_cents' => $this->flatShippingCents,
+        'shipping_destinations' => $this->destinations,
+      ]),
     ];
   }
 

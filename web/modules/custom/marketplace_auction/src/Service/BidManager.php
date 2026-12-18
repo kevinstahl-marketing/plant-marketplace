@@ -32,6 +32,7 @@ final class BidManager {
     int $auctionId,
     int $bidderId,
     int $amount,
+    ?array $confirmedQuote = NULL,
   ): Bid {
 
     if ($auctionId <= 0 || $bidderId <= 0) {
@@ -61,6 +62,9 @@ final class BidManager {
         'You do not have permission to place bids.'
       );
     }
+
+    // Remote eligibility checks run before taking the auction row lock.
+    $eligibility = \Drupal::moduleHandler()->invokeAll('marketplace_bid_preflight', [$auctionId, $bidderId]);
 
     $transaction = $this->database->startTransaction();
 
@@ -105,6 +109,9 @@ final class BidManager {
           'You cannot bid on your own auction.'
         );
       }
+
+      // A failed or rolled-back bid must also roll back its consent binding.
+      \Drupal::moduleHandler()->invokeAll('marketplace_bid_authorize', [$auctionId, $bidderId, $eligibility, $amount, $confirmedQuote]);
 
       $publicBidderId = $bidderId;
       $publicAmount = $amount;

@@ -177,6 +177,11 @@ class Auction extends ContentEntityBase {
       ->setSetting('min', 1)
       ->setSetting('max', 3000);
 
+    $fields['flat_shipping_cents'] = BaseFieldDefinition::create('integer')
+      ->setLabel(t('Flat shipping charge (USD cents)'))->setSetting('min', 0);
+    $fields['shipping_destinations'] = BaseFieldDefinition::create('string_long')
+      ->setLabel(t('Eligible destination country codes'));
+
     $fields['handling_days'] = BaseFieldDefinition::create('integer')
       ->setLabel(t('Handling time (business days)'))
       ->setSetting('min', 1)

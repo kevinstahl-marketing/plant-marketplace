@@ -316,3 +316,16 @@ function marketplace_auction_update_11008(): string {
 
   return 'Installed auction shipping specification fields.';
 }
+
+/**
+ * Adds optional flat shipping terms to auction lots.
+ */
+function marketplace_auction_update_11009(): void {
+  $manager = \Drupal::entityDefinitionUpdateManager();
+  $fields = \Drupal::service('entity_field.manager')->getFieldStorageDefinitions('marketplace_auction');
+  foreach (['flat_shipping_cents', 'shipping_destinations'] as $name) {
+    if (!$manager->getFieldStorageDefinition($name, 'marketplace_auction')) {
+      $manager->installFieldStorageDefinition($name, 'marketplace_auction', 'marketplace_auction', $fields[$name]);
+    }
+  }
+}

@@ -30,6 +30,8 @@ final class AuctionIntegrityPolicy {
     'package_width_mm',
     'package_height_mm',
     'handling_days',
+    'flat_shipping_cents',
+    'shipping_destinations',
 
   ];
 
@@ -130,6 +132,8 @@ final class AuctionIntegrityPolicy {
         'package_width_mm',
         'package_height_mm',
         'handling_days',
+        'flat_shipping_cents',
+        'shipping_destinations',
       ];
 
       foreach ($committedFields as $field) {

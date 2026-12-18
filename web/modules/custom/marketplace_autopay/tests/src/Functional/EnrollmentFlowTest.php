@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\Tests\marketplace_autopay\Functional;
+
+use Drupal\Core\Config\FileStorage;
+use Drupal\Tests\BrowserTestBase;
+use Drupal\commerce_payment\Entity\PaymentGateway;
+use Drupal\commerce_store\StoreCreationTrait;
+use Drupal\commerce_tax\Entity\TaxType;
+use Drupal\marketplace_auction\Entity\Auction;
+use Drupal\marketplace_seller\Entity\Seller;
+use Drupal\marketplace_setup_test\SetupTransport;
+use Drupal\user\Entity\Role;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Stripe\ApiRequestor;
+
+#[Group('marketplace_autopay')]
+#[RunTestsInSeparateProcesses]
+final class EnrollmentFlowTest extends BrowserTestBase {
+
+  use StoreCreationTrait;
+
+  protected static $modules = ['marketplace_setup_test'];
+  protected $defaultTheme = 'stark';
+
+  protected function tearDown(): void {
+    ApiRequestor::setHttpClient(NULL);
+    parent::tearDown();
+  }
+
+  public function testOwnerSetupAndPrivateConfirmation(): void {
+    (new SetupTransport())->install();
+    $sync = new FileStorage(dirname(\Drupal::root()) . '/config/sync');
+    Role::create($sync->read('user.role.marketplace_buyer'))->save();
+    $buyer = $this->drupalCreateUser(['access checkout']);
+    $buyer->addRole('marketplace_buyer')->save();
+    $other = $this->drupalCreateUser(['view marketplace auctions']);
+    $store = $this->createStore(mail: 'fixture@example.com');
+    $this->config('marketplace_order.settings')->set('store_uuid', $store->uuid())->save();
+    $this->config('marketplace_connect.settings')->set('enabled', TRUE)->set('gateway_id', 'fixture')->save();
+    PaymentGateway::create([
+      'id' => 'fixture', 'label' => 'Test', 'plugin' => 'marketplace_stripe', 'status' => TRUE,
+      'configuration' => ['mode' => 'test', 'payment_method_usage' => 'single_use',
+        'secret_key' => 'sk_test_fixture', 'publishable_key' => 'pk_test_fixture'],
+    ])->save();
+    $assert = $this->assertSession();
+    $path = 'account/auction-payment';
+    $this->drupalGet($path);
+    $assert->statusCodeEquals(403);
+    $this->drupalLogin($other);
+    $this->drupalGet($path);
+    $assert->statusCodeEquals(403);
+    $this->drupalLogin($buyer);
+    $this->drupalGet($path);
+    $assert->pageTextContains('New test card setups are currently unavailable');
+    $this->config('marketplace_autopay.settings')->set('enrollment_enabled', TRUE)
+      ->set('require_bid_enrollment', TRUE)->set('automatic_charge_enabled', TRUE)->save();
+    $this->drupalGet($path);
+    $assert->pageTextContains('Save a default shipping address');
+    $this->clickLink('Manage default shipping address');
+    $this->clickLink('Add address');
+    $address = [
+      'given_name' => 'Casey', 'family_name' => 'Buyer', 'address_line1' => '100 Main St',
+      'locality' => 'Madison', 'administrative_area' => 'WI', 'postal_code' => '53703',
+    ];
+    $fields = [];
+    foreach ($address as $key => $value) {
+      $fields["address[0][address][$key]"] = $value;
+    }
+    $this->submitForm($fields, 'Save');
+    $assert->pageTextContains('100 Main St');
+    $profile = $this->container->get('commerce_order.address_book')->load($buyer, 'customer');
+    self::assertNotNull($profile);
+    $this->drupalGet($path);
+    $this->submitForm(['billing' => $profile->id()], 'Set up test card at Stripe');
+    $assert->pageTextContains('Consent is required');
+    // Start in-process so the browser cannot follow a hosted Stripe redirect.
+    $switcher = $this->container->get('account_switcher');
+    $switcher->switchTo($buyer);
+    try {
+      $this->container->get('marketplace_autopay.enrollment')->start(TRUE, (int) $profile->id());
+    }
+    finally {
+      $switcher->switchBack();
+    }
+    $this->drupalGet($path);
+    $this->submitForm([], 'Verify completed Stripe setup');
+    $assert->pageTextContains('Card verified');
+    $assert->buttonExists('Replace test card at Stripe');
+    $assert->responseNotContains('pm_fixture');
+    $assert->responseNotContains('cus_fixture');
+    $seller = $this->drupalCreateUser(['manage own marketplace payment account']);
+    $grower = Seller::create(['name' => 'Grower', 'user_id' => $seller->id(), 'status' => Seller::STATUS_ACTIVE]);
+    $grower->save();
+    $db = $this->container->get('database');
+    $db->insert('marketplace_connect_account')->fields([
+      'seller_id' => $grower->id(), 'mode' => 'test', 'country' => 'US', 'platform_account_id' => 'acct_platform',
+      'stripe_account_id' => 'acct_grower', 'creation_key' => 'fixture', 'created' => time(), 'changed' => time(),
+    ])->execute();
+    $auction = Auction::create([
+      'title' => 'Seedling', 'seller_id' => $seller->id(), 'seller_profile_id' => $grower->id(),
+      'status' => Auction::STATUS_OPEN, 'starting_price' => 1500, 'bid_increment' => 100,
+      'starts_at' => time() - 60, 'ends_at' => time() + 3600, 'bidding_mode' => 'proxy',
+      'flat_shipping_cents' => 500, 'shipping_destinations' => 'US', 'handling_days' => 2,
+    ]);
+    $auction->save();
+    $bidPath = 'auctions/' . $auction->id();
+    $this->drupalGet($bidPath);
+    $this->submitForm(['amount' => '40.00'], 'Review bid and charges');
+    $assert->pageTextContains('A tax estimate is unavailable');
+    TaxType::create(['id' => 'fixture', 'label' => 'Fixture', 'plugin' => 'custom', 'status' => TRUE])->save();
+    $this->config('marketplace_autopay.settings')->set('tax_estimates', [[
+      'country' => 'US', 'region' => 'WI', 'postal_code' => '53703',
+      'tax_type' => 'fixture', 'basis_points' => 500, 'tax_shipping' => FALSE,
+    ]])->save();
+    $this->drupalGet($bidPath);
+    $this->submitForm(['amount' => '40.00'], 'Review bid and charges');
+    $assert->pageTextContains('USD 47.00');
+    $assert->pageTextContains('100 Main St');
+    $assert->pageTextContains('60 minutes');
+    self::assertEquals(0, $db->select('marketplace_autopay_bid_terms')->countQuery()->execute()->fetchField());
+    $this->submitForm([], 'Confirm bid and authorize winner payment');
+    $assert->pageTextContains('Your private maximum of $40.00 was accepted');
+    self::assertEquals(1, $db->select('marketplace_autopay_bid_terms')->countQuery()->execute()->fetchField());
+    $this->drupalLogin($other);
+    $this->drupalGet($bidPath);
+    $assert->pageTextNotContains('40.00');
+    $assert->pageTextNotContains('100 Main St');
+    $this->drupalGet('user/' . $buyer->id() . '/address-book');
+    $assert->statusCodeEquals(403);
+    $buyer->removeRole('marketplace_buyer')->save();
+    $this->config('marketplace_autopay.settings')->set('enrollment_enabled', FALSE)->save();
+    $this->drupalLogin($buyer);
+    $this->drupalGet($path);
+    $this->submitForm([], 'Withdraw automatic payment consent');
+    $assert->pageTextContains('Automatic payment consent withdrawn');
+    $this->drupalGet($path);
+    $assert->statusCodeEquals(403);
+    self::assertSame('revoked', $db->select('marketplace_autopay_consent', 'c')->fields('c', ['status'])->execute()->fetchField());
+  }
+
+}

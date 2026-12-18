@@ -5,11 +5,15 @@ dependencies:
   module:
     - marketplace_auction
     - marketplace_seller
+    - profile
 id: marketplace_buyer
 label: 'Marketplace buyer'
 weight: 6
 is_admin: false
 permissions:
+  - 'create customer profile'
   - 'create marketplace seller profile'
   - 'place marketplace bids'
+  - 'update own customer profile'
   - 'view marketplace auctions'
+  - 'view own customer profile'

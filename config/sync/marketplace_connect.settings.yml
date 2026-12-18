@@ -4,3 +4,4 @@ enabled: true
 mode: test
 country: US
 gateway_id: stripe_test
+payment_routing_enabled: false

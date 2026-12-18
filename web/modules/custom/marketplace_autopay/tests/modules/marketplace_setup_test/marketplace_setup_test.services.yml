@@ -1,0 +1,5 @@
+services:
+  marketplace_setup_test.transport:
+    class: Drupal\marketplace_setup_test\SetupTransport
+    tags:
+      - { name: event_subscriber }

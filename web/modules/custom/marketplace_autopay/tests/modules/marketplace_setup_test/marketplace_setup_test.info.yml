@@ -1,0 +1,7 @@
+name: Marketplace hosted setup fixture
+type: module
+package: Testing
+core_version_requirement: ^11
+dependencies:
+  - marketplace_autopay:marketplace_autopay
+hidden: true

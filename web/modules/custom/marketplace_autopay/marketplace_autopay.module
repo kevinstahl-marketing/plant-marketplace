@@ -47,6 +47,8 @@ function marketplace_autopay_form_marketplace_auction_bid_form_alter(array &$for
   }
   $quote = $form_state->get('confirmed_quote');
   if (!$quote) {
+    $form['settings'] = ['#type' => 'link', '#title' => t('Auction payment settings'),
+      '#url' => \Drupal\Core\Url::fromRoute('marketplace_autopay.enrollment')];
     $form['actions']['submit']['#value'] = t('Review bid and charges');
     $form['actions']['submit']['#submit'] = ['marketplace_autopay_preview_bid'];
     return;
@@ -63,9 +65,14 @@ function marketplace_autopay_form_marketplace_auction_bid_form_alter(array &$for
   $form['charges']['timing'] = ['#type' => 'item', '#plain_text' => $quote['automatic']
     ? t('If you win, you have @minutes minutes after order preparation to review or pay. Your saved card may then be charged the winning price plus eligible shipping and tax.', ['@minutes' => $quote['review_minutes']])
     : t('Payments for this bid will be completed in checkout.')];
+  $form['charges']['handling'] = ['#type' => 'item', '#title' => t('Seller handling time in business days'),
+    '#plain_text' => (string) $quote['handling_days']];
   $form['charges']['#weight'] = 5;
   $form['actions']['#weight'] = 10;
-  $form['actions']['submit']['#value'] = t('Confirm bid and authorize winner payment');
+  $form['actions']['submit']['#value'] = $quote['automatic']
+    ? t('Confirm bid and authorize winner payment') : t('Confirm bid');
+  $form['actions']['cancel'] = ['#type' => 'link', '#title' => t('Change bid'),
+    '#url' => \Drupal\Core\Url::fromRoute('marketplace_auction.detail', ['marketplace_auction' => $quote['auction_id']])];
 }
 
 /**

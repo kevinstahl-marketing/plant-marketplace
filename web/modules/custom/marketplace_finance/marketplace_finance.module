@@ -265,3 +265,55 @@ function marketplace_finance_cron(): void {
     $state->set('marketplace_finance.scan_after', $now + 3600);
   }
 }
+
+/**
+ * Implements hook_form_FORM_ID_alter() for the seller's sale detail.
+ */
+function marketplace_finance_form_marketplace_order_seller_shipment_alter(array &$form, \Drupal\Core\Form\FormStateInterface $form_state): void {
+  $id = (int) $form_state->get('sale');
+  $actor = \Drupal::currentUser();
+  $sales = \Drupal::service('marketplace_order.sales');
+  if (!$sales->owns($actor, $id)) {
+    return;
+  }
+  $agreement = \Drupal::service('marketplace_finance.transaction_manager')->loadByOrder($id);
+  if (!$agreement || (int) $agreement['seller_id'] !== $sales->sellerId($actor) || $agreement['currency'] !== 'USD') {
+    return;
+  }
+
+  $items = [];
+  foreach ([
+    'merchandise_amount' => t('Gross merchandise sale'),
+    'commission_amount' => t('Marketplace commission'),
+    'seller_proceeds' => t('Seller merchandise proceeds'),
+  ] as $field => $label) {
+    $cents = (int) $agreement[$field];
+    $items[] = t('@label: USD @amount', [
+      '@label' => $label,
+      '@amount' => sprintf('%d.%02d', intdiv($cents, 100), $cents % 100),
+    ]);
+  }
+  $order = \Drupal::entityTypeManager()->getStorage('commerce_order')->load($id);
+  $payments = \Drupal::entityTypeManager()->getStorage('commerce_payment')->loadMultipleByOrder($order);
+  $observed = FALSE;
+  foreach ($payments as $payment) {
+    $snapshot = \Drupal::service('marketplace_finance.stripe_reconciliation')->latest((int) $payment->id());
+    if (!$snapshot || (int) $snapshot['transaction_id'] !== (int) $agreement['id']) {
+      continue;
+    }
+    $observed = TRUE;
+    $items[] = $snapshot['reconciliation_status'] === 'matched' && isset($snapshot['transfer_amount'])
+      ? t('Stripe transfer verified at last reconciliation')
+      : t('Stripe transfer awaiting verification');
+  }
+  if (!$observed) {
+    $items[] = t('Stripe transfer awaiting verification');
+  }
+  $form['agreement'] = [
+    '#theme' => 'item_list',
+    '#title' => t('Sale agreement'),
+    '#items' => $items,
+    '#weight' => -1,
+    '#cache' => ['contexts' => ['user'], 'max-age' => 0],
+  ];
+}

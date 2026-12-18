@@ -148,6 +148,10 @@ final class AuctionOrderManager {
 
       $store = reset($stores);
 
+      if (!$store->isPublished()) {
+        throw new \DomainException('Marketplace store is unpublished.');
+      }
+
       if ($store->getDefaultCurrencyCode() !== $currency) {
         throw new \DomainException('Store currency mismatch.');
       }

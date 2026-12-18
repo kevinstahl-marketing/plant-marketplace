@@ -18,14 +18,14 @@ abstract class SaleKernelTestBase extends OrderKernelTestBase {
     'marketplace_auction', 'marketplace_order', 'marketplace_finance',
   ];
 
-  protected function soldFixture(): array {
+  protected function installSaleSchema(): void {
     $this->installConfig(['user', 'profile', 'marketplace_order', 'marketplace_finance', 'commerce_checkout', 'commerce_shipping']);
     $this->installSchema('user', ['users_data']);
     foreach (['commerce_payment', 'commerce_payment_method', 'commerce_shipment', 'commerce_shipping_method', 'marketplace_seller', 'marketplace_auction', 'marketplace_auction_settlement', 'marketplace_bid'] as $type) {
       $this->installEntitySchema($type);
     }
     $this->installSchema('marketplace_order', ['marketplace_order_settlement']);
-    $this->installSchema('marketplace_finance', ['marketplace_finance_transaction']);
+    $this->installSchema('marketplace_finance', ['marketplace_finance_transaction', 'marketplace_finance_payment_snapshot']);
     $sync = new FileStorage(dirname(\Drupal::root()) . '/config/sync');
     foreach ([
       'commerce_order_type' => 'commerce_order.commerce_order_type.auction_order',
@@ -38,7 +38,10 @@ abstract class SaleKernelTestBase extends OrderKernelTestBase {
     }
     $traits = $this->container->get('plugin.manager.commerce_entity_trait');
     $traits->installTrait($traits->createInstance('purchasable_entity_shippable'), 'commerce_product_variation', 'auction_lot');
+  }
 
+  protected function soldFixture(): array {
+    $this->installSaleSchema();
     $sellerAccount = $this->createUser(['manage own marketplace sales']);
     $seller = Seller::create(['name' => 'Grower', 'user_id' => $sellerAccount->id(), 'status' => Seller::STATUS_ACTIVE]);
     $seller->save();

@@ -100,6 +100,11 @@ final class SellerFulfillmentTest extends SaleKernelTestBase {
     }
     $this->setCurrentUser($seller);
     $form = $this->container->get('form_builder')->getForm(\Drupal\marketplace_order\Form\SellerShipmentForm::class, (string) $id);
+    $agreementItems = array_map('strval', $form['agreement']['#items']);
+    self::assertContains('Gross merchandise sale: USD 15.00', $agreementItems);
+    self::assertContains('Marketplace commission: USD 1.50', $agreementItems);
+    self::assertContains('Seller merchandise proceeds: USD 13.50', $agreementItems);
+    self::assertContains('Stripe transfer awaiting verification', $agreementItems);
     self::assertArrayHasKey('UPS', $form['carrier']['#options']);
     self::assertArrayHasKey($parcel, $form['parcel']['#options']);
     self::assertSame($source === 'new', isset($form['address']));
@@ -111,6 +116,9 @@ final class SellerFulfillmentTest extends SaleKernelTestBase {
     if ($parcel) {
       self::assertEquals($parcel, $order->get('shipments')->target_id);
     }
+    $report = (new \Drupal\marketplace_order\Drush\Commands\SettlementCommands())->status();
+    self::assertSame(0, $report['outstanding_balance_count']);
+    self::assertSame([], $report['oldest_outstanding_order_ids']);
     self::assertTrue($total->equals($order->getTotalPrice()));
     self::assertTrue($order->getBalance()->isZero());
     self::assertSame($before, $agreement->loadByOrder($id));

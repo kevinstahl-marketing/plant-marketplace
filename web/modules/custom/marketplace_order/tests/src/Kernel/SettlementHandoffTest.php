@@ -45,10 +45,18 @@ final class SettlementHandoffTest extends SaleKernelTestBase {
     self::assertSame('Checkout pending', (string) $listing->listing()['wins']['#rows'][0][1]);
 
     $settings->set('store_uuid', $this->store->uuid())->save();
+    $this->store->setUnpublished()->save();
+    $runCron();
+    self::assertSame([], $mappings());
+    self::assertSame(0, $status()['outstanding_balance_count']);
+    self::assertSame([(int) $settlement->id()], $status()['last_order_batch']['failed_ids']);
+    $this->store->setPublished()->save();
     $runCron();
     $ids = $mappings();
     self::assertCount(1, $ids);
     self::assertSame(0, $status()['pending_sold']);
+    self::assertSame(1, $status()['outstanding_balance_count']);
+    self::assertEquals($ids, $status()['oldest_outstanding_order_ids']);
     self::assertSame(1, $status()['last_order_batch']['processed']);
     $runCron();
     self::assertSame($ids, $mappings());

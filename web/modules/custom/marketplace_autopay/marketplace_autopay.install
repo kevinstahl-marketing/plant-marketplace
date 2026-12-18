@@ -1,0 +1,83 @@
+<?php
+
+/**
+ * @file
+ * Stores buyer consent history for auction payments.
+ */
+
+/**
+ * Implements hook_schema().
+ */
+function marketplace_autopay_schema(): array {
+  $reference = ['type' => 'varchar_ascii', 'length' => 255, 'not null' => TRUE];
+  $integer = ['type' => 'int', 'unsigned' => TRUE, 'not null' => TRUE];
+  return [
+    'marketplace_autopay_review' => [
+      'description' => 'Winner payment review and dispatch state per newly authorized order.',
+      'fields' => [
+        'order_id' => $integer, 'settlement_id' => $integer, 'terms_id' => $integer,
+        'window_minutes' => $integer, 'review_until' => $integer + ['default' => 0], 'due' => $integer, 'status' => $reference,
+        'reason' => ['type' => 'varchar_ascii', 'length' => 48, 'not null' => TRUE, 'default' => ''],
+        'retries' => $integer + ['default' => 0],
+        'changed' => $integer + ['default' => 0],
+        'intent_id' => $reference + ['default' => ''],
+      ],
+      'primary key' => ['order_id'],
+      'unique keys' => ['settlement' => ['settlement_id']],
+      'indexes' => ['dispatch' => ['status', 'due']],
+    ],
+    'marketplace_autopay_bid_terms' => [
+      'description' => 'Private disclosure accepted for an individual bid.',
+      'fields' => [
+        'id' => ['type' => 'serial', 'not null' => TRUE],
+        'auction_id' => $integer, 'uid' => $integer, 'consent_id' => $integer,
+        'accepted' => $integer, 'quote' => ['type' => 'text', 'not null' => TRUE],
+      ],
+      'primary key' => ['id'],
+    ],
+    'marketplace_autopay_bid' => [
+      'description' => 'Consent in effect for the buyer’s latest eligible bid.',
+      'fields' => ['auction_id' => $integer, 'uid' => $integer, 'terms_id' => $integer],
+      'primary key' => ['auction_id', 'uid'],
+    ],
+    'marketplace_autopay_consent' => [
+      'description' => 'Versioned consent evidence and owner-bound test Stripe references.',
+      'fields' => [
+        'id' => ['type' => 'serial', 'not null' => TRUE],
+        'uid' => $integer,
+        'profile_id' => $integer,
+        'address_hash' => $reference,
+        'billing_profile_id' => $integer,
+        'billing_hash' => $reference,
+        'terms' => ['type' => 'text', 'not null' => TRUE],
+        'status' => $reference,
+        'gateway_id' => $reference,
+        'platform_id' => $reference,
+        'customer_id' => $reference,
+        'session_id' => $reference,
+        'setup_intent_id' => $reference + ['default' => ''],
+        'method_id' => $reference + ['default' => ''],
+        'accepted' => $integer,
+        'verified' => $integer + ['default' => 0],
+        'revoked' => $integer + ['default' => 0],
+      ],
+      'primary key' => ['id'],
+      'unique keys' => ['session' => ['session_id']],
+      'indexes' => ['buyer_status' => ['uid', 'status']],
+    ],
+  ];
+}
+
+/**
+ * Preserves existing review claims when adding worker diagnostics.
+ */
+function marketplace_autopay_update_11001(): void {
+  $schema = \Drupal::database()->schema();
+  $table = 'marketplace_autopay_review';
+  $definitions = marketplace_autopay_schema()[$table]['fields'];
+  foreach (['reason', 'retries', 'changed'] as $name) {
+    if (!$schema->fieldExists($table, $name)) {
+      $schema->addField($table, $name, $definitions[$name]);
+    }
+  }
+}

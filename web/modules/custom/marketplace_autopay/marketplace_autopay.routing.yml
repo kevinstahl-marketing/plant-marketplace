@@ -1,0 +1,9 @@
+marketplace_autopay.enrollment:
+  path: '/account/auction-payment'
+  defaults:
+    _form: '\Drupal\marketplace_autopay\Form\EnrollmentForm'
+    _title: 'Auction payment settings'
+  requirements:
+    _user_is_logged_in: 'TRUE'
+  options:
+    no_cache: TRUE

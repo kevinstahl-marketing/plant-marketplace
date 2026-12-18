@@ -49,6 +49,9 @@ final class AuctionWinsController extends ControllerBase {
             ]);
           }
         }
+        foreach (\Drupal::moduleHandler()->invokeAll('marketplace_winner_payment_summary', [$order, $account]) as $item) {
+          $status[] = $item;
+        }
         $draft = $order->getState()->getId() === 'draft';
         $url = $draft
           ? Url::fromRoute('commerce_checkout.form', ['commerce_order' => $order->id()])

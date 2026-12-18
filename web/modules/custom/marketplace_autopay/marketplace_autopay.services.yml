@@ -1,0 +1,18 @@
+services:
+  marketplace_autopay.enrollment:
+    class: Drupal\marketplace_autopay\Service\BuyerEnrollment
+    arguments: ['@database', '@entity_type.manager', '@config.factory', '@commerce_order.address_book', '@marketplace_connect.stripe_client', '@datetime.time', '@uuid', '@current_user']
+  marketplace_autopay.shipping_rates:
+    class: Drupal\marketplace_autopay\EventSubscriber\FlatShippingSubscriber
+    arguments: ['@database']
+    tags:
+      - { name: event_subscriber }
+  marketplace_autopay.review:
+    class: Drupal\marketplace_autopay\Service\WinnerReview
+    arguments: ['@database', '@entity_type.manager', '@commerce_shipping.order_manager', '@commerce_shipping.shipment_manager', '@commerce_order.order_refresh', '@marketplace_finance.order_payment_allocation_resolver', '@marketplace_autopay.enrollment']
+  marketplace_autopay.worker:
+    class: Drupal\marketplace_autopay\Service\WinnerPaymentWorker
+    arguments: ['@database', '@entity_type.manager', '@datetime.time', '@config.factory', '@lock', '@marketplace_autopay.review', '@marketplace_autopay.enrollment', '@marketplace_connect.payment_coordinator', '@marketplace_connect.payment_attempt_manager', '@marketplace_connect.stripe_client', '@marketplace_connect.payment_intent_consistency_checker', '@logger.channel.marketplace_autopay']
+  logger.channel.marketplace_autopay:
+    parent: logger.channel_base
+    arguments: ['marketplace_autopay']

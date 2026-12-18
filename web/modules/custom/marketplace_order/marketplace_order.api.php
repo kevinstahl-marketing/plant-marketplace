@@ -25,3 +25,10 @@ function hook_marketplace_order_ready(
 ): void {
   // Record local marketplace-specific information.
 }
+
+/**
+ * Vetoes dispatch after payment coverage is checked. Use local evidence only.
+ */
+function hook_marketplace_fulfillment_allowed(\Drupal\commerce_order\Entity\OrderInterface $order): bool {
+  return TRUE;
+}

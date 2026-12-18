@@ -1,0 +1,79 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\Tests\marketplace_autopay\Kernel;
+
+use Drupal\Tests\marketplace_connect\Kernel\PaymentCompletionKernelTestBase;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+
+#[Group('marketplace_autopay')]
+#[RunTestsInSeparateProcesses]
+#[PreserveGlobalState(FALSE)]
+final class WinnerPaymentObservationTest extends PaymentCompletionKernelTestBase {
+
+  protected static $modules = [
+    'physical', 'commerce_shipping', 'commerce_tax', 'marketplace_autopay',
+  ];
+
+  private function interruptedConfirmation(int $due): void {
+    $this->bindFixture();
+    $this->installSchema('marketplace_autopay', ['marketplace_autopay_review']);
+    $this->container->get('database')->insert('marketplace_autopay_review')->fields([
+      'order_id' => $this->orderId, 'settlement_id' => 1, 'terms_id' => 1,
+      'window_minutes' => 60, 'status' => 'confirming', 'due' => $due,
+      'intent_id' => 'pi_fixture1',
+    ])->execute();
+  }
+
+  private function job(): array {
+    return $this->container->get('database')->select('marketplace_autopay_review', 'r')->fields('r')
+      ->condition('order_id', $this->orderId)->execute()->fetchAssoc();
+  }
+
+  /**
+   * Recovers committed confirmations using retrieval-only Stripe transport.
+   */
+  public function testWinnerWorkerObservesTheOriginalIntent(): void {
+    $this->interruptedConfirmation(0);
+    $worker = $this->container->get('marketplace_autopay.worker');
+    $this->unavailable = TRUE;
+    $worker->run();
+    self::assertSame('confirming', $this->job()['status']);
+    self::assertGreaterThan(0, (int) $this->job()['due']);
+    self::assertSame('pi_fixture1', $this->job()['intent_id']);
+    $this->assertSettlement(FALSE);
+
+    // A signed success can arrive while the worker is waiting to retry.
+    $this->unavailable = FALSE;
+    self::assertSame(200, $this->notify());
+    $this->container->get('database')->update('marketplace_autopay_review')->fields(['due' => 0])
+      ->condition('order_id', $this->orderId)->execute();
+    $worker->run();
+    self::assertSame('paid', $this->job()['status']);
+    $worker->run();
+    self::assertSame(200, $this->notify());
+    $this->assertSettlement(TRUE);
+  }
+
+  public function testDeclinedIntentRemainsAvailableForRecovery(): void {
+    $this->interruptedConfirmation(time() + 3600);
+    $this->intent['status'] = 'requires_payment_method';
+    $this->intent['amount_received'] = 0;
+    $this->intent['latest_charge'] = NULL;
+    $this->intent['last_payment_error'] = ['code' => 'authentication_required'];
+    $worker = $this->container->get('marketplace_autopay.worker');
+    $worker->run();
+    self::assertSame('confirming', $this->job()['status']);
+    $this->container->get('database')->update('marketplace_autopay_review')->fields(['due' => 0])
+      ->condition('order_id', $this->orderId)->execute();
+    $worker->run();
+    self::assertSame('manual', $this->job()['status']);
+    $worker->run();
+    self::assertSame('pi_fixture1', $this->job()['intent_id']);
+    $this->assertSettlement(FALSE);
+  }
+
+}

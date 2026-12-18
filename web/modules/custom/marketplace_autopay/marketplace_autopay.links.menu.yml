@@ -1,0 +1,4 @@
+marketplace_autopay.enrollment:
+  title: 'Auction payment settings'
+  route_name: marketplace_autopay.enrollment
+  menu_name: account

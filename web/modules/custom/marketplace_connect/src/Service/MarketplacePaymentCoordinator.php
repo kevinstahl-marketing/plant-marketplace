@@ -131,6 +131,9 @@ final class MarketplacePaymentCoordinator {
         $order->getData(MarketplaceOrderFinancialGuard::FINGERPRINT_KEY) !== NULL)) {
         throw new \DomainException('Recovery requires an unattached preparing reservation.');
       }
+      if ($knownIntentId === NULL) {
+        \Drupal::moduleHandler()->invokeAll('marketplace_validate_payment_order', [$order]);
+      }
       $plan = $this->resolver->resolve($order, $gatewayId, $knownIntentId !== NULL ? $existing : NULL);
       if ($existing) {
         $this->assertAttemptMatchesPlan($existing, $plan);

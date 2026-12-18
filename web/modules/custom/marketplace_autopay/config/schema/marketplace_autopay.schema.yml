@@ -1,0 +1,40 @@
+marketplace_autopay.settings:
+  type: config_object
+  label: 'Automatic auction payment enrollment'
+  mapping:
+    enrollment_enabled:
+      type: boolean
+      label: 'Allow test card enrollment'
+    require_bid_enrollment:
+      type: boolean
+      label: 'Require verified test card enrollment for new bids'
+    review_minutes:
+      type: integer
+      label: 'Minutes to review a prepared order'
+    automatic_charge_enabled:
+      type: boolean
+      label: 'Enable automatic test winner payments'
+    tax_estimates:
+      type: sequence
+      label: 'Approved beta estimates by destination'
+      sequence:
+        type: mapping
+        mapping:
+          country:
+            type: string
+            label: 'Country code'
+          region:
+            type: string
+            label: 'Administrative area'
+          postal_code:
+            type: string
+            label: 'Postal code'
+          tax_type:
+            type: string
+            label: 'Commerce tax type responsible for this destination'
+          basis_points:
+            type: integer
+            label: 'Estimated tax in basis points'
+          tax_shipping:
+            type: boolean
+            label: 'Include shipping in taxable amount'

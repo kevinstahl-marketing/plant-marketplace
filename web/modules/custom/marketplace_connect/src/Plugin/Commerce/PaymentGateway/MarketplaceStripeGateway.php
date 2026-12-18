@@ -67,7 +67,8 @@ final class MarketplaceStripeGateway extends StripePaymentElement {
       $this->parentEntity->status() && $this->parentEntity->id() === $settings->get('gateway_id') &&
       str_starts_with($this->getPublishableKey(), 'pk_test_') &&
       preg_match('/^(?:sk|rk)_test_/', $this->getSecretKey()) &&
-      $this->getWebhookSigningSecret() !== '';
+      $this->getWebhookSigningSecret() !== '' && $this->getCaptureMethod() === 'automatic'
+      && $this->getPaymentMethodUsage() === 'single_use' && empty($this->getExpressCheckout()['enable_on_cart']);
   }
 
   public function createPaymentIntent(
@@ -87,15 +88,11 @@ final class MarketplaceStripeGateway extends StripePaymentElement {
       );
     }
 
-    // Marketplace checkout currently supports buyer-initiated
-    // payments only. Never accept arbitrary intent overrides.
+    // This entry point is exclusively for buyer-initiated checkout.
     if (
       $intent_attributes !== [] ||
       $payment !== NULL ||
-      !$order->get('payment_method')->isEmpty() ||
-      $this->getCaptureMethod() !== 'automatic' ||
-      $this->getPaymentMethodUsage() !== 'single_use' ||
-      !empty($this->getExpressCheckout()['enable_on_cart'])
+      !$order->get('payment_method')->isEmpty()
     ) {
       throw new PaymentGatewayException(
         'Unsupported marketplace payment request.'
@@ -103,6 +100,7 @@ final class MarketplaceStripeGateway extends StripePaymentElement {
     }
 
     try {
+      \Drupal::moduleHandler()->invokeAll('marketplace_manual_payment_start', [(int) $order->id()]);
       $attempt = \Drupal::service(
         'marketplace_connect.payment_coordinator'
       )->createPayment((int) $order->id());
@@ -219,7 +217,11 @@ final class MarketplaceStripeGateway extends StripePaymentElement {
       }
       $inCheckout = $fresh->getState()->getId() === 'draft' ||
         in_array($fresh->get('checkout_step')->value, ['review', 'payment'], TRUE);
-      return $inCheckout ? $this->placeOrder($fresh) : 'complete';
+      $step = $inCheckout ? $this->placeOrder($fresh) : 'complete';
+      if ($step === 'complete' && $fresh->getState()->getId() !== 'draft') {
+        \Drupal::moduleHandler()->invokeAll('marketplace_checkout_completed', [(int) $fresh->id(), $intentId]);
+      }
+      return $step;
     }
     catch (\Throwable $e) {
       if (isset($tx)) {

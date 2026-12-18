@@ -339,6 +339,7 @@ final class PaymentIntentCancellationService {
           (int) $attempt['id'],
           $order,
         );
+        \Drupal::moduleHandler()->invokeAll('marketplace_payment_released', [$orderId, $expectedIntentId]);
       }
       catch (\Throwable $e) {
         $transaction->rollBack();

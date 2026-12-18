@@ -1,0 +1,241 @@
+<?php
+
+declare(strict_types=1);
+
+use Drupal\marketplace_auction\Exception\BidRejectedException;
+
+/**
+ * Implements hook_marketplace_bid_preflight().
+ */
+function marketplace_autopay_marketplace_bid_preflight(int $auction, int $bidder): array {
+  if (!\Drupal::config('marketplace_autopay.settings')->get('require_bid_enrollment')) {
+    return [];
+  }
+  try {
+    $consent = \Drupal::service('marketplace_autopay.enrollment')->verifyBidder($bidder);
+    return ['marketplace_autopay_consent' => $consent];
+  }
+  catch (\Exception $e) {
+    throw new BidRejectedException('Verify your test card, shipping address and consent in Auction payment settings before bidding.');
+  }
+}
+
+/**
+ * Implements hook_marketplace_bid_authorize().
+ */
+function marketplace_autopay_marketplace_bid_authorize(int $auction, int $bidder, array $eligibility, int $amount, ?array $quote): void {
+  if (!\Drupal::config('marketplace_autopay.settings')->get('require_bid_enrollment')) {
+    // A later manual bid cannot inherit an earlier automatic payment mandate.
+    \Drupal::database()->delete('marketplace_autopay_bid')
+      ->condition('auction_id', $auction)->condition('uid', $bidder)->execute();
+    return;
+  }
+  try {
+    \Drupal::service('marketplace_autopay.enrollment')->bindBid($auction, $bidder, (int) ($eligibility['marketplace_autopay_consent'] ?? 0), $amount, $quote ?? []);
+  }
+  catch (\DomainException $e) {
+    throw new BidRejectedException('Your auction payment settings changed. Verify them before bidding again.');
+  }
+}
+
+/**
+ * Implements hook_form_FORM_ID_alter() for bid confirmation.
+ */
+function marketplace_autopay_form_marketplace_auction_bid_form_alter(array &$form, \Drupal\Core\Form\FormStateInterface $form_state): void {
+  if (!isset($form['actions']['submit']) || !\Drupal::config('marketplace_autopay.settings')->get('require_bid_enrollment')) {
+    return;
+  }
+  $quote = $form_state->get('confirmed_quote');
+  if (!$quote) {
+    $form['actions']['submit']['#value'] = t('Review bid and charges');
+    $form['actions']['submit']['#submit'] = ['marketplace_autopay_preview_bid'];
+    return;
+  }
+  $form['amount']['#type'] = 'value';
+  $form['amount']['#value'] = \Drupal\marketplace_autopay\Service\BidEstimate::dollars($quote['maximum']);
+  $labels = ['maximum' => t('Maximum bid'), 'shipping' => t('Flat shipping'), 'tax' => t('Estimated tax'), 'total' => t('Maximum estimated total')];
+  foreach ($labels as $field => $label) {
+    $form['charges'][$field] = ['#type' => 'item', '#title' => $label,
+      '#plain_text' => 'USD ' . \Drupal\marketplace_autopay\Service\BidEstimate::dollars($quote[$field])];
+  }
+  $form['charges']['destination'] = ['#type' => 'item', '#title' => t('Ship to'),
+    '#plain_text' => implode(', ', array_filter($quote['destination']))];
+  $form['charges']['timing'] = ['#type' => 'item', '#plain_text' => $quote['automatic']
+    ? t('If you win, you have @minutes minutes after order preparation to review or pay. Your saved card may then be charged the winning price plus eligible shipping and tax.', ['@minutes' => $quote['review_minutes']])
+    : t('Payments for this bid will be completed in checkout.')];
+  $form['charges']['#weight'] = 5;
+  $form['actions']['#weight'] = 10;
+  $form['actions']['submit']['#value'] = t('Confirm bid and authorize winner payment');
+}
+
+/**
+ * Displays the bid terms before the bidder authorizes them.
+ */
+function marketplace_autopay_preview_bid(array &$form, \Drupal\Core\Form\FormStateInterface $form_state): void {
+  try {
+    $quote = \Drupal::service('marketplace_autopay.enrollment')->quote((int) $form_state->get('auction_id'), (int) $form_state->get('amount_cents'));
+    $form_state->set('confirmed_quote', $quote);
+  }
+  catch (\DomainException $e) {
+    \Drupal::messenger()->addError($e->getMessage());
+  }
+  $form_state->setRebuild();
+}
+
+/**
+ * Implements hook_marketplace_order_ready().
+ */
+function marketplace_autopay_marketplace_order_ready(int $settlementId, \Drupal\commerce_order\Entity\OrderInterface $order): void {
+  $db = \Drupal::database();
+  $query = $db->select('marketplace_auction_settlement', 's');
+  $query->join('marketplace_autopay_bid', 'b', 's.auction_id = b.auction_id AND s.winner_id = b.uid');
+  $query->join('marketplace_autopay_bid_terms', 't', 't.id = b.terms_id AND t.uid = b.uid AND t.auction_id = b.auction_id');
+  $row = $query->fields('t', ['id', 'quote'])->condition('s.id', $settlementId)
+    ->condition('s.winner_id', $order->getCustomerId())->condition('s.outcome', 'sold')->execute()->fetchAssoc();
+  if (!$row || $order->getState()->getId() !== 'draft') {
+    return;
+  }
+  $quote = json_decode($row['quote'], TRUE, flags: JSON_THROW_ON_ERROR);
+  if (!$quote['automatic'] || $quote['review_minutes'] < 1) {
+    return;
+  }
+  $db->merge('marketplace_autopay_review')->insertFields([
+    'settlement_id' => $settlementId, 'terms_id' => $row['id'], 'status' => 'prepare',
+    'window_minutes' => $quote['review_minutes'], 'due' => 0, 'changed' => \Drupal::time()->getCurrentTime(),
+  ])->key('order_id', $order->id())->execute();
+}
+
+/**
+ * Implements hook_marketplace_validate_payment_order().
+ *
+ * Runs under the coordinator's order lock, including for recovery checkout.
+ */
+function marketplace_autopay_marketplace_validate_payment_order(\Drupal\commerce_order\Entity\OrderInterface $order): void {
+  $tracked = \Drupal::database()->select('marketplace_autopay_review', 'r')->fields('r', ['order_id'])
+    ->condition('order_id', $order->id())->execute()->fetchField();
+  if (!$tracked) {
+    return;
+  }
+  $shipment = $order->get('shipments')->entity;
+  if ($order->get('shipments')->count() !== 1 || !$shipment || (int) $shipment->getOrderId() !== (int) $order->id()) {
+    throw new \DomainException('Review the shipping destination before paying.');
+  }
+  $address = $shipment->getShippingProfile()?->get('address');
+  if (!$address || $address->isEmpty() || count($address->validate())) {
+    throw new \DomainException('A valid shipping address is required before paying.');
+  }
+  $rule = \Drupal::service('marketplace_autopay.enrollment')->destinationTaxRule($address->first()->getValue());
+  $review = \Drupal::service('marketplace_autopay.review');
+  $review->assertShipping($order);
+  $review->assertTaxCalculated($order, $rule);
+}
+
+/**
+ * Implements hook_marketplace_manual_payment_start().
+ */
+function marketplace_autopay_marketplace_manual_payment_start(int $orderId): void {
+  $db = \Drupal::database();
+  $query = $db->select('marketplace_autopay_review', 'r');
+  $query->leftJoin('commerce_order', 'o', 'o.order_id = r.order_id');
+  $row = $query->fields('o', ['uid', 'state'])->condition('r.order_id', $orderId)->execute()->fetchAssoc();
+  if (!$row) {
+    return;
+  }
+  $actor = \Drupal::currentUser();
+  if (!$actor->isAuthenticated() || (int) $actor->id() !== (int) $row['uid'] || $row['state'] !== 'draft' || !$actor->hasPermission('access checkout')) {
+    throw new \DomainException('Only the winner may begin checkout.');
+  }
+  $db->update('marketplace_autopay_review')->fields([
+    'status' => 'manual', 'reason' => 'buyer_checkout', 'changed' => \Drupal::time()->getCurrentTime(),
+  ])
+    ->condition('order_id', $orderId)->condition('status', ['prepare', 'review'], 'IN')->execute();
+  $state = $db->select('marketplace_autopay_review', 'r')->fields('r', ['status'])
+    ->condition('order_id', $orderId)->execute()->fetchField();
+  if ($state !== 'manual') {
+    throw new \DomainException('Payment is being verified. Check the order status before continuing.');
+  }
+}
+
+/**
+ * Implements hook_cron().
+ */
+function marketplace_autopay_cron(): void {
+  \Drupal::service('marketplace_autopay.worker')->run();
+}
+
+/**
+ * Implements hook_marketplace_winner_payment_summary().
+ */
+function marketplace_autopay_marketplace_winner_payment_summary(\Drupal\commerce_order\Entity\OrderInterface $order, \Drupal\Core\Session\AccountInterface $account): array {
+  if (!$account->isAuthenticated() || (int) $account->id() !== (int) $order->getCustomerId() || $order->getState()->getId() !== 'draft') {
+    return [];
+  }
+  $review = \Drupal::database()->select('marketplace_autopay_review', 'r')->fields('r', ['status', 'review_until', 'reason'])
+    ->condition('order_id', $order->id())->execute()->fetchAssoc();
+  if (!$review) {
+    return [];
+  }
+  $message = match ($review['status']) {
+    'prepare' => t('Your order is being prepared for review.'),
+    'review' => t('Review your shipping details or pay now. Your authorized test card is scheduled for payment after @time.', [
+      '@time' => \Drupal::service('date.formatter')->format((int) $review['review_until'], 'short'),
+    ]),
+    'manual' => match ($review['reason']) {
+      'authentication_required' => t('Your bank needs you to authenticate. Continue to checkout to complete payment.'),
+      'declined' => t('Your test card was declined. Continue to checkout to try another payment method.'),
+      default => t('Please review the order and complete payment in checkout.'),
+    },
+    'exception' => t('Payment needs investigation. Please contact the marketplace before trying to pay again.'),
+    default => t('Payment is being verified. Check this page for the outcome.'),
+  };
+  return [$message];
+}
+
+/**
+ * Implements hook_marketplace_checkout_completed().
+ *
+ * Called in the placement transaction, including on webhook and manual recovery.
+ */
+function marketplace_autopay_marketplace_checkout_completed(int $orderId, string $intentId): void {
+  \Drupal::database()->update('marketplace_autopay_review')->fields([
+    'status' => 'paid', 'intent_id' => $intentId, 'changed' => \Drupal::time()->getCurrentTime(),
+  ])->condition('order_id', $orderId)->condition('status', 'paid', '<>')->execute();
+}
+
+/**
+ * Implements hook_marketplace_payment_released().
+ *
+ * Only a verified cancellation can unlock an unresolved confirmation.
+ */
+function marketplace_autopay_marketplace_payment_released(int $orderId, string $intentId): void {
+  \Drupal::database()->update('marketplace_autopay_review')->fields([
+    'status' => 'manual', 'reason' => 'canceled', 'changed' => \Drupal::time()->getCurrentTime(),
+  ])->condition('order_id', $orderId)->condition('intent_id', ['', $intentId], 'IN')
+    ->condition('status', 'paid', '<>')->execute();
+}
+
+/**
+ * Implements hook_marketplace_fulfillment_allowed().
+ *
+ * Tracked wins must have one settled payment with a matched seller transfer.
+ */
+function marketplace_autopay_marketplace_fulfillment_allowed(\Drupal\commerce_order\Entity\OrderInterface $order): bool {
+  $id = (int) $order->id();
+  $job = \Drupal::database()->select('marketplace_autopay_review', 'r')->fields('r', ['status', 'intent_id'])
+    ->condition('order_id', $id)->execute()->fetchAssoc();
+  if (!$job) {
+    return TRUE;
+  }
+  $attempt = \Drupal::service('marketplace_connect.payment_attempt_manager')->loadOutstanding($id);
+  $payments = \Drupal::entityTypeManager()->getStorage('commerce_payment')->loadMultipleByOrder($order);
+  if ($job['status'] !== 'paid' || !$attempt || $attempt['status'] !== 'settled'
+    || $attempt['payment_intent_id'] !== $job['intent_id'] || count($payments) !== 1) {
+    return FALSE;
+  }
+  $payment = reset($payments);
+  $snapshot = \Drupal::service('marketplace_finance.stripe_reconciliation')->latest((int) $payment->id());
+  return $payment->getRemoteId() === $job['intent_id'] && $snapshot
+    && $snapshot['reconciliation_status'] === 'matched' && $snapshot['payment_intent_id'] === $job['intent_id']
+    && (int) $snapshot['transaction_id'] === (int) $attempt['agreement_id']
+    && (int) $snapshot['transfer_amount'] === (int) $attempt['seller_proceeds'];
+}

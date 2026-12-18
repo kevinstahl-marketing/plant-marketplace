@@ -49,7 +49,8 @@ final class FulfillmentGuard implements GuardInterface {
         $remaining = $remaining->subtract($balance);
       }
     }
-    return !$remaining->isPositive();
+    return !$remaining->isPositive() && !in_array(FALSE,
+      \Drupal::moduleHandler()->invokeAll('marketplace_fulfillment_allowed', [$order]), TRUE);
   }
 
 }

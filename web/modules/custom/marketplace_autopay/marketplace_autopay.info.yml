@@ -1,0 +1,8 @@
+name: Marketplace Automatic Winner Payments
+type: module
+description: Test-mode buyer enrollment for automatic winner payments.
+package: Marketplace
+core_version_requirement: ^11
+dependencies:
+  - marketplace_connect:marketplace_connect
+  - commerce:commerce_tax

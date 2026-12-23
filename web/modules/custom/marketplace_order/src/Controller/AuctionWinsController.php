@@ -58,7 +58,7 @@ final class AuctionWinsController extends ControllerBase {
           : Url::fromRoute('entity.commerce_order.user_view', ['user' => $account->id(), 'commerce_order' => $order->id()]);
         $action = $url->access($account)
           ? Link::fromTextAndUrl($draft ? $this->t('Continue to checkout') : $this->t('View order'), $url)
-          : $this->t('Order unavailable');
+          : ($draft ? $this->t('Checkout unavailable') : $this->t('Order unavailable'));
       }
       $rows[] = [['data' => ['#plain_text' => $win->title]], $action, ['data' => ['#theme' => 'item_list', '#items' => $status]]];
     }
@@ -74,7 +74,7 @@ final class AuctionWinsController extends ControllerBase {
       '#cache' => ['contexts' => ['user'], 'max-age' => 0],
       'wins' => [
         '#type' => 'table',
-        '#header' => [$this->t('Auction'), $this->t('Order'), $this->t('Fulfillment')],
+        '#header' => [$this->t('Auction'), $this->t('Order'), $this->t('Payment and shipment status')],
         '#rows' => $rows,
         '#empty' => $this->t('You have no settled auction wins.'),
       ],

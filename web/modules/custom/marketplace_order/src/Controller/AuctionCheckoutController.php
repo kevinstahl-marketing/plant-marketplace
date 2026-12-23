@@ -50,6 +50,13 @@ class AuctionCheckoutController extends CheckoutController {
       && $order->getStore()->isPublished()
       && $order->hasItems();
 
+    // Keep the editable checkout closed while a winner payment is in flight.
+    // Return and cancel callbacks still need to resolve the original intent.
+    if ($eligible && $route_match->getRouteName() === 'commerce_checkout.form'
+      && $order->getState()->getId() === 'draft') {
+      $eligible = !in_array(FALSE, \Drupal::moduleHandler()->invokeAll('marketplace_checkout_editable', [(int) $order->id()]), TRUE);
+    }
+
     return AccessResult::allowedIf($eligible)
       ->andIf(AccessResult::allowedIfHasPermission($account, 'access checkout'))
       ->cachePerUser()

@@ -146,6 +146,15 @@ function marketplace_autopay_marketplace_validate_payment_order(\Drupal\commerce
 }
 
 /**
+ * Implements hook_marketplace_checkout_editable().
+ */
+function marketplace_autopay_marketplace_checkout_editable(int $orderId): bool {
+  $stage = \Drupal::database()->select('marketplace_autopay_review', 'r')->fields('r', ['status'])
+    ->condition('order_id', $orderId)->execute()->fetchField();
+  return $stage === FALSE || in_array($stage, ['prepare', 'review', 'manual'], TRUE);
+}
+
+/**
  * Implements hook_marketplace_manual_payment_start().
  */
 function marketplace_autopay_marketplace_manual_payment_start(int $orderId): void {
@@ -193,7 +202,8 @@ function marketplace_autopay_marketplace_winner_payment_summary(\Drupal\commerce
   }
   $message = match ($review['status']) {
     'prepare' => t('Your order is being prepared for review.'),
-    'review' => t('Review your shipping details or pay now. Your authorized test card is scheduled for payment after @time.', [
+    'review' => t('Review your order total of @total and shipping details, or pay now. Your authorized test card is scheduled for payment after @time.', [
+      '@total' => \Drupal::service('commerce_price.currency_formatter')->format($order->getTotalPrice()->getNumber(), $order->getTotalPrice()->getCurrencyCode()),
       '@time' => \Drupal::service('date.formatter')->format((int) $review['review_until'], 'short'),
     ]),
     'manual' => match ($review['reason']) {

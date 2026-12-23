@@ -76,6 +76,9 @@ final class WinnerReviewTest extends SaleKernelTestBase {
 
     $db->update('marketplace_autopay_review')->fields(['status' => 'confirming'])
       ->condition('order_id', $order->id())->execute();
+    $this->container->get('router.builder')->rebuild();
+    $checkout = \Drupal\Core\Url::fromRoute('commerce_checkout.form', ['commerce_order' => $order->id()]);
+    self::assertFalse($checkout->access($buyer));
     $this->expectException(\DomainException::class);
     $this->container->get('module_handler')->invoke('marketplace_autopay', 'marketplace_manual_payment_start', [(int) $order->id()]);
   }

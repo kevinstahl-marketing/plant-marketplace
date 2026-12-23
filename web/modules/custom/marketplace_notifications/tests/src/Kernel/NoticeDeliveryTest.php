@@ -89,6 +89,21 @@ final class NoticeDeliveryTest extends SaleKernelTestBase {
     self::assertArrayNotHasKey('fulfill', array_flip(array_column($this->events(), 'kind')));
   }
 
+  public function testTemplateUpgradePreservesSettingsAndDelivery(): void {
+    $name = 'marketplace_notifications.settings';
+    $this->config($name)->set('templates', ['won' => ['subject' => 'Local title', 'body' => 'Local text']])->save();
+    $this->container->get('module_handler')->loadInclude('marketplace_notifications', 'install');
+    marketplace_notifications_update_11002();
+    marketplace_notifications_update_11002();
+    $config = $this->config($name);
+    self::assertFalse($config->get('delivery_enabled'));
+    self::assertSame('Local title', $config->get('templates.won.subject'));
+    foreach (['review_ready', 'applied', 'bid_accepted', 'outbid_at_entry'] as $kind) {
+      self::assertNotEmpty($config->get("templates.$kind.body"));
+    }
+    self::assertCount(0, $this->container->get('config.typed')->get($name)->validate());
+  }
+
   public function testBoundedRetryAndAmbiguousDelivery(): void {
     $this->installSaleSchema();
     $this->container->get('router.builder')->rebuild();

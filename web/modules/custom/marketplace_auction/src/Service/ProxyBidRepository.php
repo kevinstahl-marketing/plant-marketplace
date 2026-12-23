@@ -87,7 +87,7 @@ final class ProxyBidRepository {
     int $bidderId,
     int $maximum,
     int $now,
-  ): void {
+  ): int {
 
     if (
       $auctionId < 1
@@ -140,6 +140,7 @@ final class ProxyBidRepository {
         ])
         ->execute();
     }
+    return $sequence;
   }
 
 }

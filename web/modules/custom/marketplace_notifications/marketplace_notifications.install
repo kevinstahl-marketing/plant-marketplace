@@ -54,3 +54,13 @@ function marketplace_notifications_update_11001(): void {
     ->set('langcode', $config->get('langcode') ?: 'en')
     ->set('templates', ($config->get('templates') ?? []) + $defaults->read($name)['templates'])->save();
 }
+
+/**
+ * Adds new notice templates without replacing operator-edited messages.
+ */
+function marketplace_notifications_update_11002(): void {
+  $name = 'marketplace_notifications.settings';
+  $config = \Drupal::configFactory()->getEditable($name);
+  $defaults = new \Drupal\Core\Config\FileStorage(\Drupal::service('extension.list.module')->getPath('marketplace_notifications') . '/config/install');
+  $config->set('templates', ($config->get('templates') ?? []) + $defaults->read($name)['templates'])->save();
+}

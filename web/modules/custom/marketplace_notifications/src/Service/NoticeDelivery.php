@@ -186,21 +186,36 @@ final class NoticeDelivery {
 
   private function link(string $kind, int $id, AccountInterface $account): ?Url {
     $uid = (int) $account->id();
-    if (in_array($kind, ['approved', 'rejected'], TRUE)) {
+    if (in_array($kind, ['applied', 'approved', 'rejected'], TRUE)) {
       $seller = $this->entities->getStorage('marketplace_seller')->load($id);
-      $required = $kind === 'approved' ? Seller::STATUS_ACTIVE : Seller::STATUS_REJECTED;
+      $required = match ($kind) {
+        'applied' => Seller::STATUS_PENDING,
+        'approved' => Seller::STATUS_ACTIVE,
+        'rejected' => Seller::STATUS_REJECTED,
+      };
       if (!$seller || $seller->getUserId() !== $uid || $seller->get('status')->value !== $required) {
         return NULL;
+      }
+      if ($kind === 'applied') {
+        return Url::fromRoute('marketplace_seller.apply');
       }
       return $kind === 'approved' ? Url::fromRoute('marketplace_seller.profile')
         : Url::fromRoute('entity.user.canonical', ['user' => $uid]);
     }
-    if (in_array($kind, ['scheduled', 'published', 'outbid'], TRUE)) {
+    if (in_array($kind, ['scheduled', 'published', 'outbid', 'outbid_at_entry', 'bid_accepted'], TRUE)) {
       $auction = $this->entities->getStorage('marketplace_auction')->load($id);
       if (!$auction) {
         return NULL;
       }
-      if ($kind === 'outbid') {
+      if (in_array($kind, ['bid_accepted', 'outbid', 'outbid_at_entry'], TRUE)) {
+        $bid = $this->db->select('marketplace_bid', 'b')->fields('b', ['id'])
+          ->condition('auction_id', $id)->condition('bidder_id', $uid)->range(0, 1)->execute()->fetchField();
+        if (!$bid && !\Drupal::service('marketplace_auction.proxy_bid_repository')->getOffer($id, $uid)) {
+          return NULL;
+        }
+        if ($kind === 'bid_accepted') {
+          return Url::fromRoute('marketplace_auction.my_bids');
+        }
         $leader = $auction->get('leading_bid_id')->entity;
         if (!$leader || (int) $leader->get('bidder_id')->target_id === $uid || !$auction->isOpen($this->time->getCurrentTime())) {
           return NULL;
@@ -224,6 +239,15 @@ final class NoticeDelivery {
         return NULL;
       }
       return Url::fromRoute('marketplace_order.sale', ['sale' => $id]);
+    }
+    if ($kind === 'review_ready') {
+      if ($order->getState()->getId() !== 'draft' || $order->isPaid()
+        || !\Drupal::moduleHandler()->moduleExists('marketplace_autopay')
+        || !$this->db->select('marketplace_autopay_review', 'r')->fields('r', ['order_id'])
+          ->condition('order_id', $id)->condition('status', 'review')
+          ->condition('review_until', $this->time->getCurrentTime(), '>')->execute()->fetchField()) {
+        return NULL;
+      }
     }
     if (in_array($kind, ['authenticate', 'payment_required'], TRUE)
       && ($order->getState()->getId() !== 'draft' || $order->isPaid() || $this->paymentAction($id) !== $kind)) {

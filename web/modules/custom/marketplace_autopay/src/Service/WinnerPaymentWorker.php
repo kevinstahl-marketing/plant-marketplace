@@ -153,7 +153,9 @@ final class WinnerPaymentWorker {
       $this->review->price($order, $auth, $initial, $attempt !== NULL);
       if ($initial) {
         $end = $this->time->getCurrentTime() + 60 * (int) $job['window_minutes'];
-        $this->transition($id, 'prepare', 'review', ['due' => $end, 'review_until' => $end]);
+        if ($this->transition($id, 'prepare', 'review', ['due' => $end, 'review_until' => $end])) {
+          \Drupal::moduleHandler()->invokeAll('marketplace_winner_review_started', [$id, (int) $order->getCustomerId()]);
+        }
       }
       else {
         if ($auth['gateway_id'] !== $this->config->get('marketplace_connect.settings')->get('gateway_id')

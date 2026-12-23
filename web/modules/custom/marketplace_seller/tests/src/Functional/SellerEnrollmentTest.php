@@ -64,7 +64,7 @@ final class SellerEnrollmentTest extends BrowserTestBase {
     $assert->statusCodeEquals(200);
     $events = fn () => $this->container->get('database')->select('marketplace_notice', 'n')
       ->fields('n', ['kind'])->orderBy('kind')->execute()->fetchCol();
-    self::assertSame(['approved'], $events());
+    self::assertSame(['applied', 'approved'], $events());
     $other = $this->drupalCreateUser();
     $pending = \Drupal\marketplace_seller\Entity\Seller::create([
       'name' => 'Another nursery', 'user_id' => $other->id(), 'status' => 'pending',
@@ -74,7 +74,7 @@ final class SellerEnrollmentTest extends BrowserTestBase {
     $this->drupalGet('admin/marketplace/sellers/' . $pending->id() . '/edit');
     $this->submitForm(['status' => 'rejected'], 'Save seller');
     self::assertFalse($users->loadUnchanged($other->id())->hasRole('marketplace_seller'));
-    self::assertSame(['approved', 'rejected'], $events());
+    self::assertSame(['applied', 'applied', 'approved', 'rejected'], $events());
     $this->drupalGet('admin/marketplace/sellers', ['query' => ['status' => 'active']]);
     $assert->pageTextContains('Nursery');
     self::assertTrue($users->loadUnchanged($buyer->id())->hasRole('marketplace_seller'));

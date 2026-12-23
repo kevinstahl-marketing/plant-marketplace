@@ -163,6 +163,9 @@ final class BidManager {
       }
 
       $bid->save();
+      if (!$auction->usesProxyBidding()) {
+        \Drupal::moduleHandler()->invokeAll('marketplace_bid_accepted', [$auctionId, $bidderId, (int) $bid->id(), TRUE]);
+      }
 
       $auction->set('current_price', $publicAmount);
       $auction->set(
@@ -248,7 +251,7 @@ final class BidManager {
       );
     }
 
-    $this->proxyRepository->saveMaximum(
+    $sequence = $this->proxyRepository->saveMaximum(
       $auctionId,
       $bidderId,
       $maximum,
@@ -273,6 +276,7 @@ final class BidManager {
       );
     }
 
+    \Drupal::moduleHandler()->invokeAll('marketplace_bid_accepted', [$auctionId, $bidderId, $sequence, $result['bidder_id'] === $bidderId]);
     return $result;
   }
 

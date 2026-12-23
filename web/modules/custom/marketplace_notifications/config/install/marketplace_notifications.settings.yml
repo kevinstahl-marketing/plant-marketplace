@@ -37,3 +37,15 @@ templates:
   authenticate:
     subject: 'Authentication needed for your auction payment'
     body: 'Your bank needs you to authenticate. Sign in and open your winning order to continue checkout.'
+  applied:
+    subject: 'Seller application received'
+    body: 'Your application is awaiting review. Sign in to check its status.'
+  bid_accepted:
+    subject: 'Your auction bid was accepted'
+    body: 'Open My auction bids to check your position and the closing time.'
+  outbid_at_entry:
+    subject: 'Another bidder still leads'
+    body: 'Your bid was accepted. An existing bid still leads this auction. Sign in to review the current price.'
+  review_ready:
+    subject: 'Review your winning order'
+    body: 'Your order is ready. Open My auction wins to check your total and the scheduled payment time, or pay in checkout.'

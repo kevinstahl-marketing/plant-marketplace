@@ -276,6 +276,7 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     $worker->run();
     self::assertSame('review', $this->job()['status']);
     self::assertSame($this->now + 3600, (int) $this->job()['review_until']);
+    self::assertContains('review_ready', $this->notices());
     $this->now += 3599;
     $worker->run();
     self::assertSame('review', $this->job()['status']);
@@ -308,10 +309,17 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     self::assertFalse($this->container->get('marketplace_order.sales')->canShip($order));
     $finance = $this->container->get('marketplace_finance.stripe_reconciliation');
     self::assertSame('matched', $finance->reconcile($payment)['reconciliation_status']);
-    $finance->reconcile($payment);
+    $snapshot = $finance->reconcile($payment);
+    self::assertSame(2600, (int) $snapshot['stripe_received']);
+    self::assertSame(2300, (int) $snapshot['transfer_amount']);
+    self::assertSame(90, (int) $snapshot['stripe_fee']);
+    $agreement = $this->container->get('marketplace_finance.transaction_manager')->loadByOrder($this->orderId);
+    self::assertSame(2000, (int) $agreement['merchandise_amount']);
+    self::assertSame(200, (int) $agreement['commission_amount']);
+    self::assertSame(1800, (int) $agreement['seller_proceeds']);
     self::assertTrue($this->container->get('marketplace_order.sales')->canShip($order));
-    self::assertSame(['fulfill', 'outbid', 'paid', 'published', 'sold', 'won'], $this->notices());
-    foreach (['marketplace_connect_payment_attempt', 'marketplace_finance_transaction', 'marketplace_finance_payment_snapshot'] as $table) {
+    self::assertSame(['bid_accepted', 'bid_accepted', 'fulfill', 'outbid', 'paid', 'published', 'review_ready', 'sold', 'won'], $this->notices());
+    foreach (['marketplace_order_settlement', 'marketplace_auction_settlement', 'commerce_payment', 'marketplace_connect_payment_attempt', 'marketplace_finance_transaction', 'marketplace_finance_payment_snapshot'] as $table) {
       self::assertSame(1, (int) $this->container->get('database')->select($table)->countQuery()->execute()->fetchField());
     }
     $parcel = $order->get('shipments')->entity->getShippingProfile();
@@ -326,6 +334,26 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     self::assertSame(1, $report['discrepancies']);
     self::assertSame('check_reconciliation', $report['jobs'][0]['next_action']);
     self::assertFalse($this->container->get('marketplace_order.sales')->canShip($order));
+    // Restore the fixture's observed transfer and finish this same sale.
+    $this->transfer++;
+    self::assertSame('matched', $finance->reconcile($payment)['reconciliation_status']);
+    $sales = $this->container->get('marketplace_order.sales');
+    $seller = Seller::load($this->seller)->get('user_id')->entity;
+    $parcelId = (int) $order->get('shipments')->target_id;
+    $sales->dispatch($seller, $this->orderId, $parcelId, 'UPS', 'BETA-TRACK');
+    $this->container->get('module_handler')->invoke('marketplace_order', 'cron');
+    $worker->run();
+    $order = $this->entityTypeManager->getStorage('commerce_order')->loadUnchanged($this->orderId);
+    self::assertSame('completed', $order->getState()->getId());
+    self::assertTrue($order->getBalance()->isZero());
+    self::assertCount(1, $order->get('shipments'));
+    self::assertSame('shipped', $order->get('shipments')->entity->getState()->getId());
+    self::assertCount(3, $this->posts);
+    self::assertSame(['bid_accepted', 'bid_accepted', 'fulfill', 'outbid', 'paid', 'published', 'review_ready', 'shipped', 'sold', 'won'], $this->notices());
+    $this->setCurrentUser($order->getCustomer());
+    $listing = new \Drupal\marketplace_order\Controller\AuctionWinsController();
+    $items = $listing->listing()['wins']['#rows'][0][2]['data']['#items'];
+    self::assertStringContainsString('UPS BETA-TRACK', implode(' ', $items));
   }
 
   public function testExplicitZeroTaxAndRestart(): void {

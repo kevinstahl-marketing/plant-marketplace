@@ -15,6 +15,33 @@ function marketplace_notifications_cron(): void {
 }
 
 /**
+ * Implements hook_ENTITY_TYPE_insert() for pending seller applications.
+ */
+function marketplace_notifications_marketplace_seller_insert(Seller $seller): void {
+  if ($seller->get('status')->value === Seller::STATUS_PENDING) {
+    \Drupal::service('marketplace_notifications.delivery')->record('applied', (int) $seller->id(), $seller->getUserId());
+  }
+}
+
+/**
+ * Records the actual submitting bidder even when a different proxy leads.
+ */
+function marketplace_notifications_marketplace_bid_accepted(int $auction, int $bidder, int $sequence, bool $leading): void {
+  $delivery = \Drupal::service('marketplace_notifications.delivery');
+  $delivery->record('bid_accepted', $auction, $bidder, $sequence);
+  if (!$leading) {
+    $delivery->record('outbid_at_entry', $auction, $bidder, $sequence);
+  }
+}
+
+/**
+ * Records review availability in the same transaction as its deadline.
+ */
+function marketplace_notifications_marketplace_winner_review_started(int $order, int $winner): void {
+  \Drupal::service('marketplace_notifications.delivery')->record('review_ready', $order, $winner);
+}
+
+/**
  * Implements hook_ENTITY_TYPE_update() for sellers.
  */
 function marketplace_notifications_marketplace_seller_update(Seller $seller): void {

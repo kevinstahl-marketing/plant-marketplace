@@ -120,6 +120,8 @@ final class MarketplacePaymentCompletion {
         'marketplace_connect.payment_intent_lifecycle_service'
       )->verifySuccessfulPayment($verifiedOrder, $attempt);
 
+      \Drupal::moduleHandler()->invokeAll('marketplace_verified_intent', [$order, $intent]);
+
       $client = \Drupal::service(
         'marketplace_connect.stripe_client'
       )->getSettlementClient($attempt['gateway_id']);

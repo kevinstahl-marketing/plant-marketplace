@@ -45,6 +45,13 @@ final class WinnerReviewTest extends SaleKernelTestBase {
     $record($buyer, FALSE);
     $handoff();
     self::assertSame([], $jobs());
+    try {
+      $this->container->get('module_handler')->invoke('marketplace_autopay', 'marketplace_validate_payment_order', [$order]);
+      self::fail('Checkout-only bid was allowed to skip shipment validation.');
+    }
+    catch (\DomainException $e) {
+      self::assertStringContainsString('shipping destination', $e->getMessage());
+    }
     $record($buyer, TRUE);
     $handoff();
     $handoff();

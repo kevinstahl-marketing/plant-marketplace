@@ -44,7 +44,7 @@ final class WinnerReview {
       throw new \DomainException('Winning payment authorization requires buyer review.');
     }
     $quote = json_decode($row['quote'], TRUE, flags: JSON_THROW_ON_ERROR);
-    $this->buyers->assertCurrentDestination($order->getCustomer(), $row, $quote);
+    $this->buyers->assertCurrentDestination($order->getCustomer(), $order->getStore()->uuid(), $row, $quote);
     $profile = $this->entities->getStorage('profile')->loadUnchanged($row['profile_id']);
     $country = $quote['destination']['country_code'];
     $auction = $this->entities->getStorage('marketplace_auction')->loadUnchanged($row['auction_id']);
@@ -62,8 +62,7 @@ final class WinnerReview {
       || $auction->get('flat_shipping_cents')->isEmpty() || (int) $auction->get('flat_shipping_cents')->value > $quote['shipping']) {
       throw new \DomainException('Shipping eligibility requires buyer review.');
     }
-    $address = $profile->get('address')->first()->getValue();
-    ksort($address);
+    $address = BuyerEnrollment::addressValues($profile->get('address')->first()->getValue());
     if ($address !== $quote['destination'] || !hash_equals($row['address_hash'], hash('sha256', json_encode($address, JSON_THROW_ON_ERROR)))) {
       throw new \DomainException('Shipping address requires renewed authorization.');
     }
@@ -73,8 +72,7 @@ final class WinnerReview {
       || count($billing->get('address')->validate())) {
       throw new \DomainException('Billing profile requires review.');
     }
-    $billingAddress = $billing->get('address')->first()->getValue();
-    ksort($billingAddress);
+    $billingAddress = BuyerEnrollment::addressValues($billing->get('address')->first()->getValue());
     if ($billingAddress !== ($quote['billing'] ?? NULL)
       || !hash_equals($row['billing_hash'], hash('sha256', json_encode($billingAddress, JSON_THROW_ON_ERROR)))) {
       throw new \DomainException('Billing address requires renewed authorization.');
@@ -88,7 +86,8 @@ final class WinnerReview {
    *
    * Caller holds the Commerce order lock and a database transaction.
    */
-  public function price(OrderInterface $order, array $auth, bool $initial): void {
+  public function price(OrderInterface $order, array $auth, bool $initial, bool $reserved = FALSE): void {
+    $before = $reserved ? $this->allocations->resolve($order) : NULL;
     $quote = $auth['quote'];
     if ($initial && !$order->getBillingProfile()) {
       $billing = $this->entities->getStorage('profile')->create([
@@ -122,6 +121,9 @@ final class WinnerReview {
     $this->refresh->refresh($order);
     $order->recalculateTotalPrice();
     $this->assertPriced($order, $auth);
+    if ($before && $this->allocations->resolve($order) != $before) {
+      throw new \DomainException('A reserved payment needs review after repricing.');
+    }
     $order->setRefreshState(OrderInterface::REFRESH_SKIP);
     $order->save();
   }
@@ -133,13 +135,11 @@ final class WinnerReview {
       || !$shipment->getAmount() || !$shipment->getShippingProfile()) {
       throw new \DomainException('The shipment must be reviewed.');
     }
-    $address = $shipment->getShippingProfile()->get('address')->first()?->getValue() ?? [];
-    ksort($address);
+    $address = BuyerEnrollment::addressValues($shipment->getShippingProfile()->get('address')->first()?->getValue() ?? []);
     if ($address !== $quote['destination']) {
       throw new \DomainException('The reviewed destination changed.');
     }
-    $billing = $order->getBillingProfile()?->get('address')->first()?->getValue() ?? [];
-    ksort($billing);
+    $billing = BuyerEnrollment::addressValues($order->getBillingProfile()?->get('address')->first()?->getValue() ?? []);
     if ($billing !== $quote['billing']) {
       throw new \DomainException('The reviewed billing address changed.');
     }

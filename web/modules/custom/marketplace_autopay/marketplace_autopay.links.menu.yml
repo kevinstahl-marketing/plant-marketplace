@@ -2,3 +2,10 @@ marketplace_autopay.enrollment:
   title: 'Auction payment settings'
   route_name: marketplace_autopay.enrollment
   menu_name: account
+
+marketplace_autopay.operations:
+  title: 'Auction payment operations'
+  description: 'Inspect auction backlog, buyer readiness, payment recovery and delivery failures.'
+  route_name: marketplace_autopay.operations
+  parent: commerce.admin_commerce
+  weight: 19

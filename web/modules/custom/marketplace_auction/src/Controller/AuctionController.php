@@ -86,6 +86,18 @@ final class AuctionController extends ControllerBase {
       ],
     ];
 
+    if (!$auction->get('flat_shipping_cents')->isEmpty()) {
+      $cents = (int) $auction->get('flat_shipping_cents')->value;
+      $build['details']['#items'][] = $this->t('Flat shipping USD @amount', [
+        '@amount' => sprintf('%d.%02d', intdiv($cents, 100), $cents % 100),
+      ]);
+      $build['details']['#items'][] = $this->t('Ships to @countries', [
+        '@countries' => str_replace(',', ', ', (string) $auction->get('shipping_destinations')->value),
+      ]);
+      $days = (int) $auction->get('handling_days')->value;
+      $build['details']['#items'][] = $this->formatPlural($days, 'Handling time of 1 business day', 'Handling time of @count business days');
+    }
+
     if ($open
       && $account->isAuthenticated()
       && $account->hasPermission('place marketplace bids')

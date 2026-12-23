@@ -79,6 +79,10 @@ final class SellerEnrollmentTest extends BrowserTestBase {
     $assert->pageTextContains('Nursery');
     self::assertTrue($users->loadUnchanged($buyer->id())->hasRole('marketplace_seller'));
     $this->drupalLogin($buyer);
+    $this->drupalGet('seller/apply');
+    $assert->pageTextContains('Your application was approved');
+    $assert->linkExists('Review payment setup');
+    $assert->linkExists('Create an auction');
     $this->drupalGet('seller/payments');
     $assert->statusCodeEquals(200);
     $assert->pageTextContains('Payment account setup is currently unavailable.');
@@ -91,6 +95,9 @@ final class SellerEnrollmentTest extends BrowserTestBase {
     self::assertFalse($actual->hasRole('marketplace_seller'));
     self::assertTrue($actual->hasRole('marketplace_buyer'));
     $this->drupalLogin($buyer);
+    $this->drupalGet('seller/apply');
+    $assert->pageTextContains('Selling is unavailable');
+    $assert->linkNotExists('Create an auction');
     $this->drupalGet('seller/payments');
     $assert->statusCodeEquals(403);
   }

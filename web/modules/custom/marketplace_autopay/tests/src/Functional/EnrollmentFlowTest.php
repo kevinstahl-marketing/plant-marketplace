@@ -31,6 +31,39 @@ final class EnrollmentFlowTest extends BrowserTestBase {
     parent::tearDown();
   }
 
+  public function testReadOnlyOperationsAccess(): void {
+    $path = 'admin/commerce/marketplace-payments';
+    $this->drupalGet($path);
+    $assert = $this->assertSession();
+    $assert->statusCodeEquals(403);
+    $this->drupalLogin($this->drupalCreateUser(['place marketplace bids', 'manage own marketplace sales']));
+    $this->drupalGet($path);
+    $assert->statusCodeEquals(403);
+    $operator = $this->drupalCreateUser(['view marketplace payment operations']);
+    self::assertFalse($operator->hasPermission('recover marketplace payments'));
+    $this->drupalLogin($operator);
+    $db = $this->container->get('database');
+    $row = [
+      'order_id' => 42, 'settlement_id' => 51, 'terms_id' => 61, 'window_minutes' => 60,
+      'status' => 'confirming', 'reason' => 'unknown_outcome', 'due' => 0, 'intent_id' => 'pi_private',
+    ];
+    $db->insert('marketplace_autopay_review')->fields($row)->execute();
+    $this->drupalGet($path);
+    $assert->statusCodeEquals(200);
+    $assert->pageTextContains('Worker and enrollment checks');
+    $assert->pageTextContains('unknown_outcome');
+    $assert->pageTextContains('retrieve_only');
+    $assert->responseNotContains('pi_private');
+    $after = $db->select('marketplace_autopay_review', 'r')->fields('r')->execute()->fetchAssoc();
+    self::assertEquals($row, array_intersect_key($after, $row));
+    $assert->pageTextContains('Pending settlement IDs');
+    $assert->linkNotExists('Review marketplace finances');
+    $this->drupalLogout();
+    $this->drupalGet($path);
+    $assert->statusCodeEquals(403);
+    $assert->responseNotContains('unknown_outcome');
+  }
+
   public function testOwnerSetupAndPrivateConfirmation(): void {
     (new SetupTransport())->install();
     $sync = new FileStorage(dirname(\Drupal::root()) . '/config/sync');
@@ -109,6 +142,9 @@ final class EnrollmentFlowTest extends BrowserTestBase {
     $auction->save();
     $bidPath = 'auctions/' . $auction->id();
     $this->drupalGet($bidPath);
+    $assert->pageTextContains('Flat shipping USD 5.00');
+    $assert->pageTextContains('Ships to US');
+    $assert->pageTextContains('Handling time of 2 business days');
     $this->submitForm(['amount' => '40.00'], 'Review bid and charges');
     $assert->pageTextContains('A tax estimate is unavailable');
     TaxType::create(['id' => 'fixture', 'label' => 'Fixture', 'plugin' => 'custom', 'status' => TRUE])->save();

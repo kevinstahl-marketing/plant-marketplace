@@ -1,0 +1,3 @@
+view marketplace payment operations:
+  title: 'View auction backlog and payment operations'
+  restrict access: true

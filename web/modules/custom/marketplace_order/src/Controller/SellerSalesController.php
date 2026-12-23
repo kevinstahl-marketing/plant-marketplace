@@ -23,7 +23,7 @@ final class SellerSalesController extends ControllerBase {
     foreach (\Drupal::service('marketplace_order.sales')->orders($this->currentUser()) as $order) {
       $rows[] = [
         Link::createFromRoute($this->t('Order @id', ['@id' => $order->id()]), 'marketplace_order.sale', ['sale' => $order->id()]),
-        FulfillmentGuard::paid($order) ? $this->t('Paid') : $this->t('Unpaid'),
+        FulfillmentGuard::paid($order) ? $this->t('Paid') : ($order->isPaid() ? $this->t('Payment verification pending') : $this->t('Unpaid')),
         $order->getState()->getLabel(),
       ];
     }

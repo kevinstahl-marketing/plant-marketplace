@@ -16,3 +16,6 @@ services:
   logger.channel.marketplace_autopay:
     parent: logger.channel_base
     arguments: ['marketplace_autopay']
+  marketplace_autopay.winner_report:
+    class: Drupal\marketplace_autopay\Service\WinnerReport
+    arguments: ['@database', '@datetime.time', '@config.factory', '@state', '@entity_type.manager', '@module_handler']

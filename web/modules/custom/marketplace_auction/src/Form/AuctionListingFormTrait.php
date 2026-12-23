@@ -68,11 +68,13 @@ trait AuctionListingFormTrait {
       $cents = $auction?->get('flat_shipping_cents')->value;
       $form['shipping']['flat_rate'] = [
         '#type' => 'number', '#title' => $this->t('Flat shipping per auction (USD)'),
+        '#description' => $this->t('Enter the full charge for one shipment. Enter 0 only if you offer free shipping.'),
         '#required' => TRUE, '#min' => '0', '#step' => '0.01',
         '#default_value' => $cents === NULL ? NULL : sprintf('%d.%02d', intdiv((int) $cents, 100), $cents % 100),
       ];
       $form['shipping']['destinations'] = [
         '#type' => 'select', '#title' => $this->t('Eligible shipping countries'),
+        '#description' => $this->t('Choose the countries you can serve at this rate. Buyers also need an eligible store destination and a configured tax estimate.'),
         '#multiple' => TRUE, '#required' => TRUE,
         '#options' => \Drupal::service('country_manager')->getList(),
         '#default_value' => array_filter(explode(',', (string) $auction?->get('shipping_destinations')->value)),

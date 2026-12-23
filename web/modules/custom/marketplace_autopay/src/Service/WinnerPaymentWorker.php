@@ -65,11 +65,11 @@ final class WinnerPaymentWorker {
           $this->transition($id, $job->status, 'manual', ['reason' => 'disabled']);
           continue;
         }
-        if ($job->status !== 'initiating') {
-          $this->prepare($current);
-          if ($job->status === 'prepare') {
-            continue;
-          }
+        // Reprice resumed jobs as well. Commerce tax rules can change during
+        // a retry delay, even when the configured estimate stays the same.
+        $this->prepare($current);
+        if ($job->status === 'prepare') {
+          continue;
         }
         // Preparation commits separately so a crash can resume initiation.
         $current = $this->db->select('marketplace_autopay_review', 'r')->fields('r')
@@ -139,7 +139,10 @@ final class WinnerPaymentWorker {
         ->condition('order_id', $id)->condition('status', $job['status'])->forUpdate()->execute()->fetchField()) {
         return;
       }
-      if (!$order || $this->attempts->loadOutstanding($id) || $order->getData('stripe_intent')
+      $resume = $job['status'] === 'initiating';
+      $attempt = $this->attempts->loadOutstanding($id);
+      if (!$order || (!$resume && ($attempt || $order->getData('stripe_intent')))
+        || ($attempt && !in_array($attempt['status'], ['preparing', 'active'], TRUE))
         || $this->entities->getStorage('commerce_payment')->loadMultipleByOrder($order)) {
         throw new \DomainException('Existing payment requires review.');
       }
@@ -147,7 +150,7 @@ final class WinnerPaymentWorker {
       if (!$initial && (!$auth['review_until'] || (int) $auth['review_until'] > $this->time->getCurrentTime())) {
         throw new \DomainException('Review period has not elapsed.');
       }
-      $this->review->price($order, $auth, $initial);
+      $this->review->price($order, $auth, $initial, $attempt !== NULL);
       if ($initial) {
         $end = $this->time->getCurrentTime() + 60 * (int) $job['window_minutes'];
         $this->transition($id, 'prepare', 'review', ['due' => $end, 'review_until' => $end]);
@@ -158,8 +161,10 @@ final class WinnerPaymentWorker {
           || !$order->get('payment_method')->isEmpty()) {
           throw new \DomainException('Payment selection changed.');
         }
-        $order->set('payment_gateway', $auth['gateway_id'])->save();
-        $this->transition($id, 'review', 'initiating');
+        if (!$resume) {
+          $order->set('payment_gateway', $auth['gateway_id'])->save();
+          $this->transition($id, 'review', 'initiating');
+        }
       }
     }
     catch (\Throwable $e) {
@@ -229,10 +234,14 @@ final class WinnerPaymentWorker {
         $this->db->select('users', 'u')->fields('u', ['uid'])->condition('uid', $auth['uid'])->forUpdate()->execute()->fetchField();
         $active = $this->db->select('marketplace_autopay_consent', 'c')->fields('c', ['id'])
           ->condition('id', $auth['id'])->condition('status', 'active')->forUpdate()->execute()->fetchField();
+        $reserved = $this->db->select('marketplace_connect_payment_attempt', 'a')->fields('a', ['id'])
+          ->condition('id', $attempt['id'])->condition('active_order_id', $id)
+          ->condition('payment_intent_id', $intentId)->condition('status', 'active')
+          ->forUpdate()->execute()->fetchField();
         $this->db->select('commerce_order', 'o')->fields('o', ['order_id'])
           ->condition('order_id', $id)->forUpdate()->execute()->fetchField();
         $version = $orders->loadUnchanged($id);
-        if (!$active || !$this->enabled() || !$version || $version->getVersion() !== $order->getVersion()) {
+        if (!$active || !$reserved || !$this->enabled() || !$version || $version->getVersion() !== $order->getVersion()) {
           throw new \DomainException('Order or consent changed.');
         }
         // Recheck consent, account and saved addresses after remote I/O.

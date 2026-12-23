@@ -20,3 +20,6 @@ services:
     class: Drupal\marketplace_order\Service\FulfillmentGuard
     tags:
       - { name: state_machine.guard }
+  marketplace_order.settlement_report:
+    class: Drupal\marketplace_order\Service\SettlementReport
+    arguments: ['@database', '@datetime.time', '@config.factory', '@state', '@entity.repository']

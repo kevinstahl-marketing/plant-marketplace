@@ -42,6 +42,12 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
   private bool $checkoutBlocked = FALSE;
   private int $transfer = 2300;
 
+  public function register(\Drupal\Core\DependencyInjection\ContainerBuilder $container) {
+    parent::register($container);
+    $container->register('lock', \Drupal\Core\Lock\DatabaseLockBackend::class)
+      ->addArgument(new \Symfony\Component\DependencyInjection\Reference('database'));
+  }
+
   protected function setUp(): void {
     parent::setUp();
     $this->now = time();
@@ -138,10 +144,19 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     if ($verb === 'post') {
       $this->posts[] = [$path, $params, $headers];
       if ($path === '/v1/payment_intents') {
-        return $this->intent = $params + ['object' => 'payment_intent', 'id' => 'pi_winner',
-          'status' => 'requires_payment_method', 'amount_received' => 0, 'latest_charge' => NULL, 'payment_method' => NULL, 'customer' => NULL];
+        if (!$this->intent) {
+          $this->intent = $params + ['object' => 'payment_intent', 'id' => 'pi_winner',
+            'status' => 'requires_payment_method', 'amount_received' => 0, 'latest_charge' => NULL, 'payment_method' => NULL, 'customer' => NULL];
+          if ($this->outcome === 'creation_timeout') {
+            throw new \Stripe\Exception\ApiConnectionException('Response lost before binding');
+          }
+        }
+        return $this->intent;
       }
       if ($path === '/v1/payment_intents/pi_winner') {
+        if ($this->outcome === 'withdraw') {
+          $this->container->get('marketplace_autopay.enrollment')->withdraw();
+        }
         return $this->intent = $params + $this->intent;
       }
       if ($path === '/v1/payment_intents/pi_winner/confirm') {
@@ -265,6 +280,14 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     $worker->run();
     self::assertSame('review', $this->job()['status']);
     $this->now++;
+    // A separate cron owner has claimed this order at the deadline.
+    $other = new \Drupal\Core\Lock\DatabaseLockBackend($this->container->get('database'));
+    $lock = 'marketplace_autopay.order.' . $this->orderId;
+    self::assertTrue($other->acquire($lock, 300));
+    $worker->run();
+    self::assertSame('review', $this->job()['status']);
+    self::assertSame([], $this->posts);
+    $other->release($lock);
     $worker->run();
     self::assertSame('paid', $this->job()['status']);
     $worker->run();
@@ -291,12 +314,82 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     foreach (['marketplace_connect_payment_attempt', 'marketplace_finance_transaction', 'marketplace_finance_payment_snapshot'] as $table) {
       self::assertSame(1, (int) $this->container->get('database')->select($table)->countQuery()->execute()->fetchField());
     }
+    $parcel = $order->get('shipments')->entity->getShippingProfile();
+    $line = $parcel->get('address')->address_line1;
+    $parcel->get('address')->address_line1 = 'Changed after collection';
+    self::assertFalse($this->container->get('marketplace_order.sales')->canShip($order));
+    $parcel->get('address')->address_line1 = $line;
+    self::assertTrue($this->container->get('marketplace_order.sales')->canShip($order));
     $this->transfer--;
     self::assertSame('discrepancy', $finance->reconcile($payment)['reconciliation_status']);
     $report = (new \Drupal\marketplace_autopay\Drush\Commands\WinnerCommands())->status();
     self::assertSame(1, $report['discrepancies']);
     self::assertSame('check_reconciliation', $report['jobs'][0]['next_action']);
     self::assertFalse($this->container->get('marketplace_order.sales')->canShip($order));
+  }
+
+  public function testExplicitZeroTaxAndRestart(): void {
+    $tax = TaxType::load('fixture');
+    $config = $tax->getPluginConfiguration();
+    $config['rates'][0]['percentage'] = '0.00';
+    $tax->setPluginConfiguration($config)->save();
+    $this->config('marketplace_autopay.settings')->set('tax_estimates.0.basis_points', 0)->save();
+    $this->win();
+    $worker = $this->container->get('marketplace_autopay.worker');
+    $worker->run();
+    self::assertSame('review', $this->job()['status']);
+    $this->now += 3600;
+    // Interrupt after claiming the review, before the coordinator can reserve.
+    $other = new \Drupal\Core\Lock\DatabaseLockBackend($this->container->get('database'));
+    $lock = 'marketplace_connect.payment_order.' . $this->orderId;
+    self::assertTrue($other->acquire($lock, 300));
+    $worker->run();
+    self::assertSame('initiating', $this->job()['status']);
+    self::assertSame('transient_error', $this->job()['reason']);
+    $other->release($lock);
+    $worker->run();
+    self::assertSame([], $this->posts);
+    $this->now += 300;
+    $worker->run();
+    self::assertSame('paid', $this->job()['status']);
+    self::assertSame(2500, $this->intent['amount']);
+    self::assertSame('0', $this->intent['metadata']['marketplace_tax']);
+  }
+
+  public function testLostCreationResponseReusesReservation(): void {
+    $this->outcome = 'creation_timeout';
+    $this->win();
+    $worker = $this->container->get('marketplace_autopay.worker');
+    $worker->run();
+    $this->now += 3600;
+    $worker->run();
+    $attempts = $this->container->get('marketplace_connect.payment_attempt_manager');
+    $reserved = $attempts->loadOutstanding($this->orderId);
+    self::assertSame('preparing', $reserved['status']);
+    self::assertSame('initiating', $this->job()['status']);
+    self::assertCount(1, $this->posts);
+    $this->now += 301;
+    $worker->run();
+    self::assertSame('paid', $this->job()['status']);
+    self::assertCount(4, $this->posts);
+    self::assertSame($this->posts[0][1], $this->posts[1][1]);
+    foreach ([0, 1] as $index) {
+      self::assertStringContainsString('Idempotency-Key: ' . $reserved['creation_key'], implode(' ', $this->posts[$index][2]));
+    }
+    self::assertSame($reserved['id'], $attempts->loadOutstanding($this->orderId)['id']);
+  }
+
+  public function testWithdrawalDuringRemotePreparation(): void {
+    $this->outcome = 'withdraw';
+    $this->win();
+    $worker = $this->container->get('marketplace_autopay.worker');
+    $worker->run();
+    $this->now += 3600;
+    $worker->run();
+    self::assertSame('manual', $this->job()['status']);
+    self::assertCount(2, $this->posts);
+    self::assertSame('requires_payment_method', $this->intent['status']);
+    self::assertFalse(Order::load($this->orderId)->isPaid());
   }
 
   public function testTimeoutAfterSuccessIsObservedOnce(): void {
@@ -370,7 +463,7 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
   }
 
   public static function changeCases(): array {
-    return [['manual'], ['withdraw'], ['address'], ['tax'], ['card'], ['disabled']];
+    return [['manual'], ['withdraw'], ['address'], ['tax'], ['tax_increase'], ['card'], ['disabled']];
   }
 
   #[\PHPUnit\Framework\Attributes\DataProvider('changeCases')]
@@ -396,6 +489,13 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
 
       case 'tax':
         $this->config('marketplace_autopay.settings')->set('tax_estimates', [])->save();
+        break;
+
+      case 'tax_increase':
+        $tax = TaxType::load('fixture');
+        $config = $tax->getPluginConfiguration();
+        $config['rates'][0]['percentage'] = '0.09';
+        $tax->setPluginConfiguration($config)->save();
         break;
 
       case 'card':

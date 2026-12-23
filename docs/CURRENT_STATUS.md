@@ -1,5 +1,19 @@
 # Plant Marketplace — Development Handoff
 
+## Private beta recovery, December 22, 2026
+
+Recovered the interrupted implementation on `feat/stripe-connect` at `cfa335a`. The December 15 entry below is historical. Saved-card enrollment, bid authorization, automatic winner processing, guarded notice delivery and owned addresses were already committed before recovery.
+
+The operations page at `/admin/commerce/marketplace-payments` and `marketplace:readiness --format=json` use local reporting services. A read-only operator can inspect backlog, worker configuration and unresolved payments. The isolated regression uncovered a paid shipment blocked by Drupal render attributes on its address. The comparison now preserves the actual postal fields. See the payment handoff for fresh verification.
+
+## Historical automatic winner payment notes, December 15, 2026
+
+The beta payment model is a saved test card, bid-specific consent and a configurable winner review period, initially 60 minutes from preparation of the order. The winner may pay in checkout immediately. At expiry, the worker may confirm only the authorized settlement winner's payment. A change of destination, revoked consent, or shipping or tax above the amount authorized at the winning price requires buyer review. The sale remains the winner's. Sellers buy postage and record tracking through the existing fulfillment form.
+
+The working tree on `feat/stripe-connect` contains the optional autopay module, seller flat shipping, private bid confirmation and the first worker implementation. The separate notification module and operations changes are also in progress. The module export enables neither optional module. Enrollment, bid enforcement and automatic confirmation each default off. The proposed tax estimate configuration contains no rates. The retained site has received no updates, cron runs, gateway changes or new test payments in this session.
+
+The last verified commit is `3e8fcd2`. Its **historical** patched-suite result was 131 tests and 1,925 assertions. Local installed dependencies still identify Drupal 11.4.10 while the lockfile specifies 11.4.14. The new work has no runtime regression result. DDEV cannot access its Docker socket, the host has no PHP CLI, and the managed checkout mounts Git metadata read-only. Runtime acceptance and a verified feature-branch commit remain outstanding. The payment handoff contains the disposable test commands and acceptance gates. [Automatic winner payment handoff](payment-reliability-handoff.md#automatic-winner-payment-development)
+
 ## Dependency verification, December 13, 2026
 
 Composer reported 37 advisories across 13 packages in the previous lockfile. The updated lock stays on Drupal 11.4, advances core from 11.4.10 to 11.4.14 and updates 19 packages in total. The regenerated lock passes `composer validate` and `composer audit --locked`. A clean, separate installation passed the production platform requirements on PHP 8.4.18. [Drupal security advisories](https://www.drupal.org/security)

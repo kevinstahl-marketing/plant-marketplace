@@ -26,7 +26,7 @@ final class SellerShipmentForm extends FormBase {
     $form['#cache']['max-age'] = 0;
     $form['summary'] = ['#theme' => 'item_list', '#items' => [
       $this->t('Order @id', ['@id' => $sale]),
-      FulfillmentGuard::paid($order) ? $this->t('Paid') : $this->t('Unpaid'),
+      FulfillmentGuard::paid($order) ? $this->t('Paid') : ($order->isPaid() ? $this->t('Payment verification pending') : $this->t('Unpaid')),
       $order->getState()->getLabel(),
     ]];
     foreach ($order->getItems() as $item) {

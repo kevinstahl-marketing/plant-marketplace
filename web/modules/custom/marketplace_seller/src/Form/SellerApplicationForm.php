@@ -6,6 +6,9 @@ namespace Drupal\marketplace_seller\Form;
 
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Link;
+use Drupal\Core\Url;
+use Drupal\marketplace_seller\Entity\Seller;
 
 final class SellerApplicationForm extends FormBase {
 
@@ -27,12 +30,30 @@ final class SellerApplicationForm extends FormBase {
       $form['existing'] = [
         '#type' => 'item',
         '#title' => $seller->label(),
-        '#plain_text' => $this->t(
-          'You already have a seller profile. Current status: @status.',
-          ['@status' => $seller->get('status')->value]
-        ),
+        '#plain_text' => match ($seller->get('status')->value) {
+          Seller::STATUS_ACTIVE => $this->t('Your application was approved. Review your profile and payment account before publishing an auction.'),
+          Seller::STATUS_PENDING => $this->t('Your seller application is awaiting review.'),
+          Seller::STATUS_REJECTED => $this->t('Your application was declined. Contact the marketplace if you have questions about this decision.'),
+          default => $this->t('Selling is unavailable for this account. Contact the marketplace for assistance.'),
+        },
       ];
-
+      if ($seller->isActive()) {
+        $links = [];
+        foreach ([
+          'marketplace_seller.profile' => $this->t('Edit store profile'),
+          'marketplace_connect.payments' => $this->t('Review payment setup'),
+          'marketplace_auction.create' => $this->t('Create an auction'),
+        ] as $route => $label) {
+          [$module] = explode('.', $route);
+          if (\Drupal::moduleHandler()->moduleExists($module)) {
+            $url = Url::fromRoute($route);
+            if ($url->access()) {
+              $links[] = Link::fromTextAndUrl($label, $url);
+            }
+          }
+        }
+        $form['next_steps'] = ['#theme' => 'item_list', '#items' => $links];
+      }
       return $form;
     }
 

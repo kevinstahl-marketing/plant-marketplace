@@ -20,7 +20,18 @@ final class WinnerPaymentObservationTest extends PaymentCompletionKernelTestBase
 
   private function interruptedConfirmation(int $due): void {
     $this->bindFixture();
-    $this->installSchema('marketplace_autopay', ['marketplace_autopay_review']);
+    $this->installSchema('marketplace_autopay', ['marketplace_autopay_review', 'marketplace_autopay_bid_terms', 'marketplace_autopay_consent']);
+    $this->intent['customer'] = 'cus_fixture';
+    $uid = \Drupal\commerce_order\Entity\Order::load($this->orderId)->getCustomerId();
+    $db = $this->container->get('database');
+    $db->insert('marketplace_autopay_consent')->fields([
+      'uid' => $uid, 'profile_id' => 1, 'billing_profile_id' => 1, 'address_hash' => 'fixture', 'billing_hash' => 'fixture',
+      'terms' => 'fixture', 'status' => 'revoked', 'gateway_id' => 'fixture', 'platform_id' => 'acct_platform',
+      'session_id' => 'cs_fixture', 'customer_id' => 'cus_fixture', 'method_id' => 'pm_fixture', 'accepted' => 1,
+    ])->execute();
+    $db->insert('marketplace_autopay_bid_terms')->fields([
+      'auction_id' => 1, 'uid' => $uid, 'consent_id' => 1, 'quote' => '{}', 'accepted' => 1,
+    ])->execute();
     $this->container->get('database')->insert('marketplace_autopay_review')->fields([
       'order_id' => $this->orderId, 'settlement_id' => 1, 'terms_id' => 1,
       'window_minutes' => 60, 'status' => 'confirming', 'due' => $due,
@@ -56,6 +67,19 @@ final class WinnerPaymentObservationTest extends PaymentCompletionKernelTestBase
     $worker->run();
     self::assertSame(200, $this->notify());
     $this->assertSettlement(TRUE);
+  }
+
+  public function testForeignCardSuccessRequiresInvestigation(): void {
+    $this->interruptedConfirmation(0);
+    $this->intent['payment_method'] = 'pm_other';
+    self::assertSame(503, $this->notify());
+    $this->container->get('marketplace_autopay.worker')->run();
+    self::assertSame('exception', $this->job()['status']);
+    $this->assertSettlement(FALSE);
+    $this->intent['payment_method'] = 'pm_fixture';
+    $this->intent['customer'] = 'cus_other';
+    self::assertSame(503, $this->notify());
+    $this->assertSettlement(FALSE);
   }
 
   public function testDeclinedIntentRemainsAvailableForRecovery(): void {

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Drupal\marketplace_auction\Exception\BidRejectedException;
+use Drupal\marketplace_autopay\Service\BuyerEnrollment;
 
 /**
  * Implements hook_marketplace_bid_preflight().
@@ -121,7 +122,14 @@ function marketplace_autopay_marketplace_validate_payment_order(\Drupal\commerce
   $tracked = \Drupal::database()->select('marketplace_autopay_review', 'r')->fields('r', ['order_id'])
     ->condition('order_id', $order->id())->execute()->fetchField();
   if (!$tracked) {
-    return;
+    // Quoted bids made while confirmation was disabled are checkout-only.
+    // They still require the approved shipping and tax evidence at payment.
+    $query = \Drupal::database()->select('marketplace_order_settlement', 'm');
+    $query->join('marketplace_auction_settlement', 's', 's.id = m.settlement_id');
+    $query->join('marketplace_autopay_bid', 'b', 'b.auction_id = s.auction_id AND b.uid = s.winner_id');
+    if (!$query->fields('b', ['terms_id'])->condition('m.order_id', $order->id())->execute()->fetchField()) {
+      return;
+    }
   }
   $shipment = $order->get('shipments')->entity;
   if ($order->get('shipments')->count() !== 1 || !$shipment || (int) $shipment->getOrderId() !== (int) $order->id()) {
@@ -168,6 +176,7 @@ function marketplace_autopay_marketplace_manual_payment_start(int $orderId): voi
  */
 function marketplace_autopay_cron(): void {
   \Drupal::service('marketplace_autopay.worker')->run();
+  \Drupal::state()->set('marketplace_autopay.last_worker_run', \Drupal::time()->getCurrentTime());
 }
 
 /**
@@ -204,9 +213,15 @@ function marketplace_autopay_marketplace_winner_payment_summary(\Drupal\commerce
  * Called in the placement transaction, including on webhook and manual recovery.
  */
 function marketplace_autopay_marketplace_checkout_completed(int $orderId, string $intentId): void {
-  \Drupal::database()->update('marketplace_autopay_review')->fields([
-    'status' => 'paid', 'intent_id' => $intentId, 'changed' => \Drupal::time()->getCurrentTime(),
-  ])->condition('order_id', $orderId)->condition('status', 'paid', '<>')->execute();
+  $db = \Drupal::database();
+  $stage = $db->select('marketplace_autopay_review', 'r')->fields('r', ['status'])
+    ->condition('order_id', $orderId)->forUpdate()->execute()->fetchField();
+  if ($stage && $stage !== 'paid') {
+    $db->update('marketplace_autopay_review')->fields([
+      'status' => 'paid', 'intent_id' => $intentId, 'changed' => \Drupal::time()->getCurrentTime(),
+      'reason' => $stage === 'manual' ? 'buyer_checkout' : 'automatic',
+    ])->condition('order_id', $orderId)->condition('status', $stage)->execute();
+  }
 }
 
 /**
@@ -228,7 +243,7 @@ function marketplace_autopay_marketplace_payment_released(int $orderId, string $
  */
 function marketplace_autopay_marketplace_fulfillment_allowed(\Drupal\commerce_order\Entity\OrderInterface $order): bool {
   $id = (int) $order->id();
-  $job = \Drupal::database()->select('marketplace_autopay_review', 'r')->fields('r', ['status', 'intent_id'])
+  $job = \Drupal::database()->select('marketplace_autopay_review', 'r')->fields('r', ['status', 'intent_id', 'reason', 'terms_id'])
     ->condition('order_id', $id)->execute()->fetchAssoc();
   if (!$job) {
     return TRUE;
@@ -239,10 +254,49 @@ function marketplace_autopay_marketplace_fulfillment_allowed(\Drupal\commerce_or
     || $attempt['payment_intent_id'] !== $job['intent_id'] || count($payments) !== 1) {
     return FALSE;
   }
+  if ($job['reason'] === 'automatic') {
+    // A later address-book edit does not change the parcel on a paid order.
+    // A changed parcel itself must never be released on the old authorization.
+    $json = \Drupal::database()->select('marketplace_autopay_bid_terms', 't')->fields('t', ['quote'])
+      ->condition('id', $job['terms_id'])->condition('uid', $order->getCustomerId())->execute()->fetchField();
+    $quote = json_decode((string) $json, TRUE);
+    $shipment = $order->get('shipments')->entity;
+    if (!$shipment || $order->get('shipments')->count() !== 1 || (int) $shipment->getOrderId() !== $id) {
+      return FALSE;
+    }
+    $address = BuyerEnrollment::addressValues($shipment->getShippingProfile()?->get('address')->first()?->getValue() ?? []);
+    if (!$address || $address !== ($quote['destination'] ?? NULL)) {
+      return FALSE;
+    }
+  }
   $payment = reset($payments);
   $snapshot = \Drupal::service('marketplace_finance.stripe_reconciliation')->latest((int) $payment->id());
   return $payment->getRemoteId() === $job['intent_id'] && $snapshot
     && $snapshot['reconciliation_status'] === 'matched' && $snapshot['payment_intent_id'] === $job['intent_id']
     && (int) $snapshot['transaction_id'] === (int) $attempt['agreement_id']
     && (int) $snapshot['transfer_amount'] === (int) $attempt['seller_proceeds'];
+}
+
+/**
+ * Implements hook_marketplace_verified_intent().
+ *
+ * Match in-flight off-session successes even after consent was withdrawn.
+ * An authorized checkout after a decline can legitimately use another card.
+ */
+function marketplace_autopay_marketplace_verified_intent(\Drupal\commerce_order\Entity\OrderInterface $order, \Stripe\PaymentIntent $intent): void {
+  $query = \Drupal::database()->select('marketplace_autopay_review', 'r');
+  $query->leftJoin('marketplace_autopay_bid_terms', 't', 't.id = r.terms_id');
+  $query->leftJoin('marketplace_autopay_consent', 'c', 'c.id = t.consent_id AND c.uid = t.uid');
+  $job = $query->fields('r', ['status', 'intent_id'])->fields('c', ['uid', 'customer_id', 'method_id', 'gateway_id'])
+    ->condition('r.order_id', $order->id())->execute()->fetchAssoc();
+  if (!$job || in_array($job['status'], ['manual', 'paid'], TRUE)) {
+    return;
+  }
+  if (!in_array($job['status'], ['confirming', 'exception'], TRUE)
+    || $job['intent_id'] !== $intent->id || (int) $job['uid'] !== (int) $order->getCustomerId()
+    || $job['gateway_id'] !== $order->get('payment_gateway')->target_id
+    || !$job['customer_id'] || ($intent->customer ?? NULL) !== $job['customer_id']
+    || !$job['method_id'] || $intent->payment_method !== $job['method_id']) {
+    throw new \DomainException('The successful payment differs from the submitted winner authorization.');
+  }
 }

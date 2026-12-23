@@ -81,3 +81,10 @@ function marketplace_autopay_update_11001(): void {
     }
   }
 }
+
+/**
+ * Implements hook_uninstall().
+ */
+function marketplace_autopay_uninstall(): void {
+  \Drupal::state()->delete('marketplace_autopay.last_worker_run');
+}

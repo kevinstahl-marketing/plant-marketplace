@@ -8,3 +8,14 @@ marketplace_autopay.enrollment:
     _custom_access: '\Drupal\marketplace_autopay\Form\EnrollmentForm::access'
   options:
     no_cache: TRUE
+
+marketplace_autopay.operations:
+  path: '/admin/commerce/marketplace-payments'
+  defaults:
+    _controller: '\Drupal\marketplace_autopay\Controller\OperationsController::overview'
+    _title: 'Auction payment operations'
+  requirements:
+    _permission: 'view marketplace payment operations'
+  options:
+    _admin_route: TRUE
+    no_cache: TRUE

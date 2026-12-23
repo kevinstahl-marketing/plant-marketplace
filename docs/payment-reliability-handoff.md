@@ -1,5 +1,44 @@
 # Auction payment development handoff
 
+## December 22 recovery checkpoint
+
+Tested a disposable DDEV web project with the committed lockfile (Drupal 11.4.14, PHP 8.4.18), nginx/PHP-FPM, the existing isolated `marketplace_test` database and local Stripe transports. The initial autopay and seller baseline ran 44 tests and 1,735 assertions with one failure. A paid proxy winner could not ship after matched reconciliation because rendering the address added a Drupal field attribute. With the fix, the proxy winner, operations access and buyer navigation tests passed 3 tests and 135 assertions with 92 dependency deprecations.
+
+The retained site bootstrapped on Drupal 11.4.10. Read-only checks showed test mode, routing off, no settlement worker, admin-only registration and request-triggered cron disabled. Pending settlement IDs were 1, 9, 10 and 12. No retained jobs were run. The dated commands and acceptance gates below describe earlier checkpoints.
+
+## Automatic winner payment development
+
+The December 15 working tree introduces a test-only path for new, explicitly authorized bids. Manual checkout is available during review and for recovery. Historical order mappings alone cannot create an automatic charge job. Prior checkout instructions below describe retained evidence and the original manual path.
+
+| Boundary | Current implementation |
+| --- | --- |
+| Enrollment | The signed-in bidder selects an owned Commerce billing profile and uses the default eligible shipping profile. Stripe Checkout setup mode collects the card. A server retrieval checks the hosted session, test platform, buyer, customer, successful off-session SetupIntent, attached card and expiration. The private consent row records the exact text, acceptance time, verification and withdrawal. New consent supersedes the old consent. Existing bids retain the consent they used. |
+| Bid | The server quotes the seller's flat shipping charge for an eligible country and a configured destination tax estimate. A second submission confirms the maximum bid and estimated total. The bid transaction records the destination, billing address, consent, amount and terms. Private offers remain private. |
+| Handoff | A sold settlement, its mapped order and its winner's opted-in bid identify one review record. Preparing the order copies its billing and shipping details, rates a single parcel through Commerce and refreshes taxes. The review clock starts after successful preparation. Missing eligibility or pricing sends the win to buyer review. |
+| Initiation | Manual checkout and the worker arbitrate the review record before using the existing payment coordinator. The worker checks component limits at the final public price. It confirms the bound intent using a separate confirmation key derived from the same reservation. The original completion and reconciliation services remain responsible for the local payment and fulfillment transition. |
+| Changes and interruptions | Replacing the card, withdrawing consent or modifying the saved address requires fresh authorization. An in-flight confirmation retains its intent. Observation retrieves the original payment and never releases a reservation based on elapsed time. Investigate a retained confirmation with the existing payment-status command and Stripe test records. |
+
+### Disposable verification commands
+
+Use a **separate DDEV project and database** with the working tree copied in, an independently installed locked dependency tree, a concurrently served nginx/PHP-FPM endpoint, test mail collection and Stripe fixture transports. Never point these commands at the retained site. The test database name below is reserved for PHPUnit. From the root of that disposable project run:
+
+```sh
+ddev composer install
+ddev exec php -v
+ddev exec composer show drupal/core
+ddev exec bash -c 'find web/modules/custom -type f \( -name "*.php" -o -name "*.module" -o -name "*.install" \) -print0 | xargs -0 -n1 php -l'
+ddev mysql -e 'CREATE DATABASE IF NOT EXISTS marketplace_test; GRANT ALL ON marketplace_test.* TO "db"@"%";'
+ddev exec mkdir -p /tmp/marketplace-browser-output
+ddev exec env SIMPLETEST_DB=mysql://db:db@db/marketplace_test SIMPLETEST_BASE_URL=http://web BROWSERTEST_OUTPUT_DIRECTORY=/tmp/marketplace-browser-output vendor/bin/phpunit -c web/core/phpunit.xml.dist web/modules/custom/marketplace_autopay/tests
+ddev exec env SIMPLETEST_DB=mysql://db:db@db/marketplace_test SIMPLETEST_BASE_URL=http://web BROWSERTEST_OUTPUT_DIRECTORY=/tmp/marketplace-browser-output vendor/bin/phpunit -c web/core/phpunit.xml.dist web/modules/custom/marketplace_order/tests
+ddev exec env SIMPLETEST_DB=mysql://db:db@db/marketplace_test SIMPLETEST_BASE_URL=http://web BROWSERTEST_OUTPUT_DIRECTORY=/tmp/marketplace-browser-output vendor/bin/phpunit -c web/core/phpunit.xml.dist web/modules/custom
+git diff --check
+```
+
+On a disposable installed copy with the baseline config, rehearse `ddev drush updatedb -y`, `ddev drush en marketplace_autopay -y` and `ddev drush cr`. Confirm Commerce Tax and the seller flat shipping method are installed. Each approved beta destination needs an estimate entry with country, administrative area, postal code, tax type machine name, integer basis points and a shipping-tax flag. Configure and verify actual Commerce tax rules separately. An empty tax result cannot establish a zero rate. Exercise a zero-rated destination with an explicit computed zero adjustment. Retain the closed enrollment and disabled routing defaults on the retained site.
+
+**Verification gates before activation.** Exercise hosted setup, replacement and withdrawal with a local Stripe transport. Exercise direct and proxy competition, price a sale below its proxy maximum and verify the window from prepared-order availability. Advance cron across the boundary, overlap it with immediate checkout and replay the worker and signed success notification. Inspect a single payment, agreement, transfer, reconciliation and eligible seller shipment. Rehearse decline, required authentication, a crash before confirmation, ambiguous remote success, tax/rate changes and buyer recovery. Complete notification and operator acceptance after this financial slice passes. Real grower eligibility, tax coverage, delivery monitoring, operator identity and deployment secrets need deployment-owner verification before beta.
+
 ## December 13 independent-request verification
 
 Commerce releases its update lock when it saves the paid balance. The return and notification handlers now reacquire that lock before taking the placement row lock. The browser test follows the winner’s checkout link, overlaps both HTTP requests and forces a retryable 503 by holding the payment lock. After release, the identical signed request returns 200. The payment, settlement mapping, agreement and attempt rows and the snapshot and refund proposal counts match before and after both deliveries. Four isolated runs passed with 40 assertions each using a local fixture transport.

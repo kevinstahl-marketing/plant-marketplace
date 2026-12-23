@@ -49,6 +49,15 @@ final class BuyerEnrollment {
     return $buyer;
   }
 
+  /**
+   * Render attributes added by Drupal are not part of the postal address.
+   */
+  public static function addressValues(array $values): array {
+    unset($values['_attributes']);
+    ksort($values);
+    return $values;
+  }
+
   private function shipping(UserInterface $buyer): array {
     $uuid = $this->config->get('marketplace_order.settings')->get('store_uuid');
     $stores = $uuid ? $this->entities->getStorage('commerce_store')->loadByProperties(['uuid' => $uuid]) : [];
@@ -62,15 +71,17 @@ final class BuyerEnrollment {
       || $profile->get('address')->isEmpty() || count($profile->get('address')->validate())) {
       throw new \DomainException('Save a valid default shipping address in your address book first.');
     }
-    $values = $profile->get('address')->first()->getValue();
-    ksort($values);
+    $values = self::addressValues($profile->get('address')->first()->getValue());
     return [(int) $profile->id(), hash('sha256', json_encode($values, JSON_THROW_ON_ERROR)), $values];
   }
 
   /**
    * Reject a different default even if the previous profile still exists.
    */
-  public function assertCurrentDestination(UserInterface $buyer, array $row, array $quote): void {
+  public function assertCurrentDestination(UserInterface $buyer, string $storeUuid, array $row, array $quote): void {
+    if ($storeUuid !== $this->config->get('marketplace_order.settings')->get('store_uuid')) {
+      throw new \DomainException('The marketplace store changed.');
+    }
     [$profile, $hash, $address] = $this->shipping($buyer);
     $rule = $this->destinationTaxRule($address);
     if ($profile !== (int) $row['profile_id'] || $profile !== $quote['profile_id']
@@ -115,8 +126,7 @@ final class BuyerEnrollment {
       || $profile->get('address')->isEmpty() || count($profile->get('address')->validate())) {
       throw new \DomainException('Select a valid billing address from your address book.');
     }
-    $values = $profile->get('address')->first()->getValue();
-    ksort($values);
+    $values = self::addressValues($profile->get('address')->first()->getValue());
     return $values;
   }
 

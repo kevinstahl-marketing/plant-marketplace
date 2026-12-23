@@ -54,6 +54,7 @@ final class BuyerBidsController extends ControllerBase {
     }
     $wins = Url::fromRoute('marketplace_order.wins');
     return [
+      'browse' => Link::createFromRoute($this->t('Browse open auctions'), 'marketplace_auction.browse')->toRenderable(),
       'wins' => ['#type' => 'link', '#title' => $this->t('My auction wins'), '#url' => $wins, '#access' => $wins->access($account)],
       '#cache' => ['contexts' => ['user'], 'max-age' => 0],
       'bids' => ['#type' => 'table', '#header' => [$this->t('Auction'), $this->t('Status'), $this->t('Ends')], '#rows' => $rows, '#empty' => $this->t('You have no auction bids.')],

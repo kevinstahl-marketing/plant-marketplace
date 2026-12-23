@@ -9,3 +9,8 @@ marketplace_auction.my_bids:
   title: 'My auction bids'
   route_name: marketplace_auction.my_bids
   menu_name: account
+
+marketplace_auction.browse:
+  title: 'Open auctions'
+  route_name: marketplace_auction.browse
+  menu_name: main

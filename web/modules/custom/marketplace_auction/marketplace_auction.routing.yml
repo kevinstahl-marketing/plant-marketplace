@@ -71,3 +71,13 @@ marketplace_auction.my_bids:
     _permission: 'view marketplace auctions'
   options:
     no_cache: TRUE
+
+marketplace_auction.browse:
+  path: '/auctions'
+  defaults:
+    _controller: '\Drupal\marketplace_auction\Controller\AuctionBrowseController::listing'
+    _title: 'Open auctions'
+  requirements:
+    _permission: 'view marketplace auctions'
+  options:
+    no_cache: TRUE

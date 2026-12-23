@@ -33,8 +33,15 @@ final class BuyerJourneyTest extends BrowserTestBase {
     $auction->save();
     $path = 'auctions/' . $auction->id();
     $this->config('user.settings')->set('register', 'admin_only')->save();
-    $this->drupalGet($path);
+    $draft = $auction->createDuplicate();
+    $draft->set('title', 'Unpublished specimen')->set('status', Auction::STATUS_DRAFT)->save();
+    $this->drupalGet('auctions');
     $assert = $this->assertSession();
+    $assert->linkExists('Seedling');
+    $assert->pageTextContains('USD 15.00');
+    $assert->pageTextNotContains('Unpublished specimen');
+    $this->clickLink('Seedling');
+    $assert->addressEquals($path);
     $assert->linkExists('Log in to bid');
     $assert->linkNotExists('Create an account');
 

@@ -1,0 +1,51 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\marketplace_auction\Controller;
+
+use Drupal\Core\Controller\ControllerBase;
+use Drupal\Core\Database\Query\PagerSelectExtender;
+use Drupal\Core\Link;
+use Drupal\marketplace_auction\Entity\Auction;
+use Drupal\marketplace_seller\Entity\Seller;
+
+final class AuctionBrowseController extends ControllerBase {
+
+  public function listing(): array {
+    $now = \Drupal::time()->getRequestTime();
+    $query = \Drupal::database()->select('marketplace_auction', 'a');
+    $query->join('marketplace_seller', 's', 's.id = a.seller_profile_id AND s.user_id = a.seller_id');
+    $query->join('users_field_data', 'u', 'u.uid = s.user_id AND u.default_langcode = 1');
+    $ids = $query->extend(PagerSelectExtender::class)->fields('a', ['id'])
+      ->condition('s.status', Seller::STATUS_ACTIVE)->condition('u.status', 1)
+      ->condition('a.status', Auction::STATUS_OPEN)
+      ->condition('a.starts_at', $now, '<=')->condition('a.ends_at', $now, '>')
+      ->orderBy('a.ends_at')->orderBy('a.id')->limit(25)->execute()->fetchCol();
+
+    $rows = [];
+    foreach ($this->entityTypeManager()->getStorage('marketplace_auction')->loadMultiple($ids) as $auction) {
+      if (!$auction->access('view', $this->currentUser())) {
+        continue;
+      }
+      $hasBids = (int) $auction->get('bid_count')->value > 0;
+      $price = (int) $auction->get($hasBids ? 'current_price' : 'starting_price')->value;
+      $rows[] = [
+        Link::createFromRoute($auction->label(), 'marketplace_auction.detail', ['marketplace_auction' => $auction->id()]),
+        $this->t('USD @price', ['@price' => number_format($price / 100, 2)]),
+        \Drupal::service('date.formatter')->format((int) $auction->get('ends_at')->value, 'short'),
+      ];
+    }
+    return [
+      '#cache' => ['max-age' => 0, 'contexts' => ['user.permissions']],
+      'auctions' => [
+        '#type' => 'table',
+        '#header' => [$this->t('Auction'), $this->t('Current price'), $this->t('Bidding ends')],
+        '#rows' => $rows,
+        '#empty' => $this->t('No auctions are open for bidding. Check back for new listings.'),
+      ],
+      'pager' => ['#type' => 'pager'],
+    ];
+  }
+
+}

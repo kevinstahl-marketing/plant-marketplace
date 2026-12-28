@@ -6,6 +6,10 @@ namespace Drupal\Tests\marketplace_autopay\Functional;
 
 use Drupal\Core\Config\FileStorage;
 use Drupal\Tests\BrowserTestBase;
+use Drupal\commerce_order\Entity\{Order, OrderItem, OrderItemType, OrderType};
+use Drupal\commerce_price\Price;
+use Drupal\marketplace_auction\Entity\AuctionSettlement;
+use Drupal\marketplace_auction\Entity\Bid;
 use Drupal\commerce_payment\Entity\PaymentGateway;
 use Drupal\commerce_store\StoreCreationTrait;
 use Drupal\commerce_tax\Entity\TaxType;
@@ -73,6 +77,77 @@ final class EnrollmentFlowTest extends BrowserTestBase {
     $this->drupalGet($path);
     $assert->statusCodeEquals(403);
     $assert->responseNotContains('unknown_outcome');
+  }
+
+  public function testWinnerRecoveryAccess(): void {
+    $permissions = ['view own commerce_order', 'access checkout', 'view marketplace auctions'];
+    $buyer = $this->drupalCreateUser($permissions);
+    OrderType::create(['id' => 'auction_order', 'label' => 'Fixture', 'workflow' => 'order_default'])->save();
+    OrderItemType::create(['id' => 'auction_purchase', 'label' => 'Fixture', 'orderType' => 'auction_order'])->save();
+    $item = OrderItem::create(['type' => 'auction_purchase', 'quantity' => 1, 'unit_price' => new Price('10', 'USD')]);
+    $item->save();
+    $order = Order::create(['type' => 'auction_order', 'store_id' => $this->createStore(mail: 'test@example.com'),
+      'uid' => $buyer->id(), 'order_items' => [$item],
+      'checkout_flow' => 'default', 'checkout_step' => 'order_information']);
+    $order->save();
+    $id = (int) $order->id();
+    $owner = $this->drupalCreateUser();
+    $seller = Seller::create(['user_id' => $owner->id(), 'name' => 'Nursery', 'status' => Seller::STATUS_ACTIVE]);
+    $seller->save();
+    $auction = Auction::create(['title' => 'Sale fixture', 'status' => Auction::STATUS_CLOSED,
+      'seller_id' => $owner->id(), 'seller_profile_id' => $seller->id(), 'current_price' => 1000,
+      'starts_at' => time() - 600, 'ends_at' => time() - 60]);
+    $auction->save();
+    $bid = Bid::create(['auction_id' => $auction->id(), 'bidder_id' => $buyer->id(), 'amount' => 1000]);
+    $bid->save();
+    $settlement = AuctionSettlement::create(['auction_id' => $auction->id(), 'seller_profile_id' => $seller->id(),
+      'winning_bid_id' => $bid->id(), 'final_price' => 1000,
+      'winner_id' => $buyer->id(), 'outcome' => 'sold', 'settled_at' => time()]);
+    $settlement->save();
+    $db = $this->container->get('database');
+    $db->insert('marketplace_order_settlement')->fields(['settlement_id' => $settlement->id(),
+      'order_id' => $id, 'order_item_id' => $item->id(), 'created' => time()])->execute();
+    $db->insert('marketplace_autopay_review')->fields([
+      'order_id' => $id, 'settlement_id' => $settlement->id(), 'terms_id' => 1,
+      'window_minutes' => 60, 'status' => 'review', 'review_until' => time() + 3600,
+      'due' => time() + 3600, 'intent_id' => 'pi_private',
+    ])->execute();
+    $path = 'account/auction-wins';
+    $assert = $this->assertSession();
+    $this->drupalLogin($this->drupalCreateUser($permissions));
+    $this->drupalGet($path);
+    $assert->pageTextNotContains('Sale fixture');
+    $this->drupalGet("checkout/$id");
+    $assert->statusCodeEquals(403);
+
+    $this->drupalLogin($buyer);
+    $this->drupalGet($path);
+    $assert->pageTextContains('Review your order total of $10.00');
+    $assert->linkExists('Continue to checkout');
+    foreach ([
+      ['initiating', '', 'Payment is being verified'],
+      ['confirming', 'unknown_outcome', 'Payment is being verified'],
+      ['exception', 'verification_mismatch', 'Payment needs investigation'],
+      ['manual', 'authentication_required', 'Your bank needs you to authenticate'],
+      ['manual', 'declined', 'Your test card was declined'],
+    ] as [$stage, $reason, $message]) {
+      $db->update('marketplace_autopay_review')->fields(['status' => $stage, 'reason' => $reason])
+        ->condition('order_id', $id)->execute();
+      $this->drupalGet($path);
+      $assert->pageTextContains($message);
+      $assert->responseNotContains('pi_private');
+      if ($stage === 'manual') {
+        $assert->linkExists('Continue to checkout');
+      }
+      else {
+        $assert->linkNotExists('Continue to checkout');
+        $this->drupalGet("checkout/$id");
+        $assert->statusCodeEquals(403);
+      }
+    }
+    $this->clickLink('Continue to checkout');
+    $assert->statusCodeEquals(200);
+    $assert->addressMatches("~/checkout/$id(?:/|$)~");
   }
 
   public function testOwnerSetupAndPrivateConfirmation(): void {

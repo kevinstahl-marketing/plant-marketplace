@@ -279,6 +279,63 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
       ->orderBy('kind')->execute()->fetchCol();
   }
 
+  public function testScheduledSaleAndDelivery(): void {
+    Role::load('authenticated')->grantPermission('view marketplace auctions')->save();
+    $sent = [];
+    $mail = $this->createMock(\Drupal\Core\Mail\MailManagerInterface::class);
+    $mail->method('mail')->willReturnCallback(function ($module, $key, $to, $langcode, $params) use (&$sent) {
+      if ($module === 'marketplace_notifications') {
+        $sent[$key][] = [$to, $params['link']];
+      }
+      return ['result' => TRUE];
+    });
+    $this->container->set('plugin.manager.mail', $mail);
+    $this->config('marketplace_notifications.settings')->set('delivery_enabled', TRUE)->save();
+    $this->win();
+    $buyer = Order::load($this->orderId)->getCustomer()->getEmail();
+    $seller = Seller::load($this->seller)->get('user_id')->entity->getEmail();
+    $cron = function (): void {
+      foreach (['marketplace_autopay', 'marketplace_notifications'] as $module) {
+        $this->container->get('module_handler')->invoke($module, 'cron');
+      }
+    };
+    $cron();
+    self::assertSame('review', $this->job()['status']);
+    self::assertSame($buyer, $sent['review_ready'][0][0]);
+    self::assertSame($buyer, $sent['won'][0][0]);
+    self::assertSame($seller, $sent['sold'][0][0]);
+    self::assertCount(2, $sent['bid_accepted']);
+    $this->now += 3600;
+    $cron();
+    self::assertSame('paid', $this->job()['status']);
+    self::assertArrayNotHasKey('fulfill', $sent);
+    $name = 'marketplace_finance_reconciliation';
+    $queue = $this->container->get('queue')->get($name);
+    $item = $queue->claimItem();
+    self::assertNotFalse($item, 'The committed payment enqueued reconciliation.');
+    $worker = $this->container->get('plugin.manager.queue_worker')->createInstance($name);
+    $worker->processItem($item->data);
+    $queue->deleteItem($item);
+    $cron();
+    $cron();
+    self::assertCount(1, $sent['paid']);
+    self::assertCount(1, $sent['fulfill']);
+    self::assertSame($buyer, $sent['paid'][0][0]);
+    self::assertSame($seller, $sent['fulfill'][0][0]);
+    self::assertStringContainsString('/seller/sales/' . $this->orderId, $sent['fulfill'][0][1]);
+    self::assertCount(3, $this->posts);
+    $order = Order::load($this->orderId);
+    $account = Seller::load($this->seller)->get('user_id')->entity;
+    $this->setCurrentUser($account);
+    $this->container->get('marketplace_order.sales')->dispatch($account, $this->orderId,
+      (int) $order->get('shipments')->target_id, 'UPS', 'FIXTURE-TRACK');
+    $cron();
+    $cron();
+    self::assertCount(1, $sent['shipped']);
+    self::assertSame($buyer, $sent['shipped'][0][0]);
+    self::assertCount(1, $sent['fulfill']);
+  }
+
   public function testProxyWinner(): void {
     $this->win();
     $worker = $this->container->get('marketplace_autopay.worker');

@@ -1,5 +1,31 @@
 # Auction payment development handoff
 
+## December 28, 2026 sandbox acceptance
+
+At `701fafb` the disposable Drupal 11.4.14 kernel ran the proxy auction on the isolated PHPUnit database. Two buyers authorized maxima of USD 19 and 40. The lifecycle closed at USD 20 and the order cron hook handed off one win. The fixture advanced the worker clock through the 60 minute review. The retained site stayed on Drupal 11.4.10 with payment routing off and its marketplace gateway disabled. No retained jobs or customer mail ran.
+
+| Evidence | Result |
+| --- | --- |
+| Winning test customer | `cus_VtZi64ZCKcHTDY` |
+| Successful off-session SetupIntent and saved card | `seti_1UrmYpGzePuXAsNnSrehes7z`, `pm_1UrmYpGzePuXAsNn3ISpVAby` |
+| Worker PaymentIntent and captured charge | `pi_3UrmYtGzePuXAsNn0Dcvcy9n`, `ch_3UrmYtGzePuXAsNn0FYUZXw1` |
+| Expected and received | USD 26.00 including 5.00 shipping and 1.00 tax |
+| Destination and transfer | `acct_1Uh1ZMGZ6otFM0JJ`, `tr_3UrmYtGzePuXAsNn0dFxdu1p` |
+| Expected and observed seller proceeds | USD 18.00 merchandise plus 5.00 shipping, transferred 23.00 |
+| Platform allocation | USD 2.00 commission plus 1.00 tax retained through transfer amount |
+| Balance transaction | `txn_3UrmYtGzePuXAsNn0ZsvCtYo`, Stripe fee 1.05 and charge net 24.95 before transfer. The transport fixture's 0.90 fee is synthetic. |
+| Success event | `evt_3UrmYtGzePuXAsNn0kkxjBbX` retrieved from Stripe, locally signed twice, gateway HTTP 200 both times |
+| Local observations | One Commerce payment after replay, fulfillment state, reconciliation matched twice, shipment permission granted only after match |
+
+**Limits.** The temporary kernel probe used real test-mode Stripe API calls for Customers, off-session SetupIntents using Stripe's test method fixture, saved method retrieval, payment creation, binding, confirmation and observations. It simulated the hosted Checkout session around each setup. Hosted UI completion requires an interactive test checkout. The signature used an ephemeral local secret. External delivery to an isolated listener remains open. No remote endpoint was changed. The acceptance test ran 97 assertions with 81 deprecations and one PHPUnit risky flag from printing the sanitized object trace. The first probe stopped before intent creation because its guard expected a boolean where the Stripe transport encodes false as text. A separate fresh fixture produced the recorded charge. A subsequent read-only retrieval verified the test customer, captured charge, amounts, destination and fee. The temporary test credential was removed. The new worker hardening below needs its own future sandbox run.
+
+### Next sandbox rehearsal
+
+1. Use the disposable project instructions below. Keep the retained site's gateway, routing, worker and cron settings untouched. Use a new empty disposable database and site UUID with no historical orders, captured mail and no automatic scheduler. Use test keys through local secret overrides and validate the platform and the seller's test account mapping with the existing client provider. Abort on any live object, wrong destination, missing binding or unexpected amount.
+2. Mirror the setup in `WinnerLifecycleTest::testProxyWinner` on the disposable site. Use the dedicated marketplace gateway in test mode, a published USD store, a dedicated worker, active seller, two test buyers and matching WI tax rule and estimate at 5% excluding shipping. Limit payment routing, enrollment, bid enforcement and automatic payment to this database. Use an isolated signed webhook listener with a fresh secret. Never forward unfiltered historical events to a retained route.
+3. Complete hosted setup for both disposable buyers via `/account/auction-payment` with explicit consent, then verify the saved methods. Publish a USD 15 proxy listing with USD 1 increment and USD 5 US shipping. Confirm the two maxima above. Run disposable site cron at close, after handoff, and after the review window. Check the reports and the original Stripe intent before any further processing. Stop on uncertain submission and use retrieval only.
+4. Compare against the amounts above and the actual Stripe balance transaction. Verify the delivered Stripe signature, repeat delivery of the same event only to this disposable gateway, check for one order, payment, agreement and transfer, and verify dispatch and notices. Remove temporary credentials and forwarding afterwards. Never replay this recorded sale.
+
 ## December 22 recovery checkpoint
 
 Tested a disposable DDEV web project with the committed lockfile (Drupal 11.4.14, PHP 8.4.18), nginx/PHP-FPM, the existing isolated `marketplace_test` database and local Stripe transports. The initial autopay and seller baseline ran 44 tests and 1,735 assertions with one failure. A paid proxy winner could not ship after matched reconciliation because rendering the address added a Drupal field attribute. With the fix, the proxy winner, operations access and buyer navigation tests passed 3 tests and 135 assertions with 92 dependency deprecations.

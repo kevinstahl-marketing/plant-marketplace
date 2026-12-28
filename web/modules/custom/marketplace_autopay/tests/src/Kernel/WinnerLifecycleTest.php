@@ -119,7 +119,7 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     if ($path === '/v1/accounts/acct_grower' && $verb === 'get') {
       return ['object' => 'account', 'id' => 'acct_grower', 'country' => 'US',
         'metadata' => ['marketplace_creation_key' => 'fixture', 'marketplace_seller_id' => (string) $this->seller],
-        'details_submitted' => TRUE, 'charges_enabled' => TRUE, 'payouts_enabled' => TRUE,
+        'details_submitted' => TRUE, 'charges_enabled' => TRUE, 'payouts_enabled' => $this->outcome !== 'payouts_disabled',
         'capabilities' => ['transfers' => 'active'], 'requirements' => ['currently_due' => []]];
     }
     if ($path === '/v1/customers' && $verb === 'post') {
@@ -138,7 +138,7 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
           'metadata' => ['marketplace_buyer_id' => $uid, 'marketplace_site' => $this->config('system.site')->get('uuid')],
           'status' => 'succeeded', 'usage' => 'off_session', 'payment_method' => "pm_$uid"],
         "/v1/payment_methods/pm_$uid" => ['object' => 'payment_method', 'id' => "pm_$uid", 'type' => 'card',
-          'customer' => $this->detached ? NULL : "cus_$uid", 'card' => ['exp_year' => (int) date('Y') + 3, 'exp_month' => 12]],
+          'customer' => $this->detached ? NULL : "cus_$uid", 'card' => ['exp_year' => (int) date('Y') + ($this->outcome === 'expired' ? -1 : 3), 'exp_month' => 12]],
       };
     }
     if ($verb === 'post') {
@@ -154,6 +154,9 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
         return $this->intent;
       }
       if ($path === '/v1/payment_intents/pi_winner') {
+        if ($this->outcome === 'disable_after_binding') {
+          $this->outcome = 'payouts_disabled';
+        }
         if ($this->outcome === 'withdraw') {
           $this->container->get('marketplace_autopay.enrollment')->withdraw();
         }
@@ -169,6 +172,12 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
         }
         if ($this->outcome === 'interrupted') {
           throw new \Stripe\Exception\ApiConnectionException('Request interrupted');
+        }
+        if ($this->outcome === 'insufficient_funds') {
+          return $this->intent = ['last_payment_error' => [
+            'code' => 'card_declined', 'decline_code' => 'insufficient_funds',
+            'payment_method' => ['id' => $params['payment_method']],
+          ]] + $this->intent;
         }
         if (in_array($this->outcome, ['authentication_required', 'card_declined'], TRUE)) {
           return $this->intent = ['last_payment_error' => ['code' => $this->outcome]] + $this->intent;
@@ -420,6 +429,21 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     self::assertFalse(Order::load($this->orderId)->isPaid());
   }
 
+  public function testSellerLosesEligibilityAfterBinding(): void {
+    $this->win();
+    $worker = $this->container->get('marketplace_autopay.worker');
+    $worker->run();
+    $this->outcome = 'disable_after_binding';
+    $this->now += 3600;
+    $worker->run();
+    $worker->run();
+    self::assertSame('manual', $this->job()['status']);
+    self::assertCount(2, $this->posts);
+    self::assertSame('requires_payment_method', $this->intent['status']);
+    self::assertFalse(Order::load($this->orderId)->isPaid());
+    self::assertNotContains('fulfill', $this->notices());
+  }
+
   public function testTimeoutAfterSuccessIsObservedOnce(): void {
     $this->outcome = 'timeout';
     $this->win('direct');
@@ -429,6 +453,8 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     $worker->run();
     self::assertSame('confirming', $this->job()['status']);
     self::assertSame('unknown_outcome', $this->job()['reason']);
+    self::assertSame(1, (int) $this->job()['retries']);
+    self::assertSame($this->now + 300, (int) $this->job()['due']);
     self::assertTrue($this->checkoutBlocked);
     $this->config('marketplace_autopay.settings')->set('automatic_charge_enabled', FALSE)->save();
     $this->config('marketplace_connect.settings')->set('payment_routing_enabled', FALSE)->save();
@@ -463,7 +489,7 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
   }
 
   public static function recoveryCases(): array {
-    return [['authentication_required'], ['card_declined']];
+    return [['authentication_required'], ['card_declined'], ['insufficient_funds']];
   }
 
   #[\PHPUnit\Framework\Attributes\DataProvider('recoveryCases')]
@@ -475,8 +501,8 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     $this->now += 3600;
     $worker->run();
     self::assertSame('manual', $this->job()['status']);
-    self::assertSame($outcome === 'card_declined' ? 'declined' : $outcome, $this->job()['reason']);
-    self::assertContains($outcome === 'card_declined' ? 'payment_required' : 'authenticate', $this->notices());
+    self::assertSame($outcome !== 'authentication_required' ? 'declined' : $outcome, $this->job()['reason']);
+    self::assertContains($outcome !== 'authentication_required' ? 'payment_required' : 'authenticate', $this->notices());
     self::assertNotContains('fulfill', $this->notices());
     $order = Order::load($this->orderId);
     $gateway = PaymentGateway::load('fixture')->getPlugin();
@@ -491,7 +517,7 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
   }
 
   public static function changeCases(): array {
-    return [['manual'], ['withdraw'], ['address'], ['tax'], ['tax_increase'], ['card'], ['disabled']];
+    return [['manual'], ['withdraw'], ['address'], ['tax'], ['tax_increase'], ['card'], ['expired'], ['payouts_disabled'], ['disabled']];
   }
 
   #[\PHPUnit\Framework\Attributes\DataProvider('changeCases')]
@@ -528,6 +554,11 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
 
       case 'card':
         $this->detached = TRUE;
+        break;
+
+      case 'expired':
+      case 'payouts_disabled':
+        $this->outcome = $change;
         break;
 
       case 'disabled':

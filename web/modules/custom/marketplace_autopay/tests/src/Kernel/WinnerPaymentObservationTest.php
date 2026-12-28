@@ -82,6 +82,20 @@ final class WinnerPaymentObservationTest extends PaymentCompletionKernelTestBase
     $this->assertSettlement(FALSE);
   }
 
+  public function testUnrelatedDeclineCannotUnlockCheckout(): void {
+    $this->interruptedConfirmation(0);
+    $this->intent['status'] = 'requires_payment_method';
+    $this->intent['amount_received'] = 0;
+    $this->intent['last_payment_error'] = [
+      'code' => 'card_declined', 'payment_method' => ['id' => 'pm_other'],
+    ];
+    $this->container->get('marketplace_autopay.worker')->run();
+    self::assertSame('exception', $this->job()['status']);
+    self::assertSame('verification_mismatch', $this->job()['reason']);
+    self::assertFalse(marketplace_autopay_marketplace_checkout_editable($this->orderId));
+    $this->assertSettlement(FALSE);
+  }
+
   public function testDeclinedIntentRemainsAvailableForRecovery(): void {
     $this->interruptedConfirmation(time() + 3600);
     $this->intent['status'] = 'requires_payment_method';

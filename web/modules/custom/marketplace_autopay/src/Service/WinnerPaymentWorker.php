@@ -12,6 +12,7 @@ use Drupal\Core\Lock\LockBackendInterface;
 use Drupal\marketplace_connect\Service\MarketplacePaymentCoordinator;
 use Drupal\marketplace_connect\Service\PaymentAttemptManager;
 use Drupal\marketplace_connect\Service\PaymentIntentConsistencyChecker;
+use Drupal\marketplace_connect\Service\PaymentRoutingResolver;
 use Drupal\marketplace_connect\Service\StripeClientProvider;
 use Psr\Log\LoggerInterface;
 
@@ -33,6 +34,7 @@ final class WinnerPaymentWorker {
     private readonly PaymentAttemptManager $attempts,
     private readonly StripeClientProvider $clients,
     private readonly PaymentIntentConsistencyChecker $checker,
+    private readonly PaymentRoutingResolver $routing,
     private readonly LoggerInterface $logger,
   ) {}
 
@@ -78,7 +80,9 @@ final class WinnerPaymentWorker {
           continue;
         }
         $job->status = 'initiating';
-        $this->initiate($id);
+        if (!$this->initiate($id)) {
+          continue;
+        }
         // A normal response can be verified immediately. If the process
         // stopped after dispatch, the next cron only observes this intent.
         $job->status = 'confirming';
@@ -182,7 +186,7 @@ final class WinnerPaymentWorker {
     }
   }
 
-  private function initiate(int $id): void {
+  private function initiate(int $id): bool {
     $candidate = $this->entities->getStorage('commerce_order')->loadUnchanged($id);
     if (!$candidate || !$this->enabled()) {
       throw new \DomainException('Automatic payment unavailable.');
@@ -229,6 +233,14 @@ final class WinnerPaymentWorker {
         || $intent->capture_method !== 'automatic' || $this->checker->discrepancies($expected, $intent->toArray())) {
         throw new \DomainException('The reserved customer could not be verified.');
       }
+      // Creation and customer binding may take several network round trips.
+      // Refresh eligibility before authorizing the irreversible confirmation.
+      $plan = $this->routing->resolve($order, $attempt['gateway_id']);
+      if ($plan->platformAccountId !== $attempt['platform_account_id']
+        || $plan->destinationAccountId !== $attempt['destination_account_id']
+        || $plan->agreementId !== (int) $attempt['agreement_id']) {
+        throw new \DomainException('Seller payment routing changed.');
+      }
       // Commit the decision before contacting Stripe. Withdrawal and change
       // of card take the same buyer row lock. Only one worker can advance.
       $tx = $this->db->startTransaction();
@@ -257,7 +269,7 @@ final class WinnerPaymentWorker {
         if (!$this->transition($id, 'initiating', 'confirming', [
           'intent_id' => $intentId, 'reason' => 'unknown_outcome', 'due' => $this->time->getCurrentTime() + 300,
         ])) {
-          return;
+          return FALSE;
         }
       }
       catch (\Throwable $e) {
@@ -275,6 +287,16 @@ final class WinnerPaymentWorker {
       catch (\Stripe\Exception\CardException) {
         // Retrieve the bound intent outside the locks for the definitive state.
       }
+      catch (\Throwable $e) {
+        // The committed stage is already confirming. An initiating-stage
+        // retry would miss this row and underreport ambiguous submissions.
+        $this->defer($id, 'confirming', 'unknown_outcome');
+        $this->logger->warning('Winner confirmation outcome unknown for order @id (@type).', [
+          '@id' => $id, '@type' => get_class($e),
+        ]);
+        return FALSE;
+      }
+      return TRUE;
     }
     finally {
       if (isset($order)) {
@@ -305,6 +327,18 @@ final class WinnerPaymentWorker {
     }
     elseif ($intent->status === 'requires_payment_method' && !empty($intent->last_payment_error)) {
       $error = $intent->last_payment_error;
+      // Never reopen checkout on failure evidence from another customer
+      // or card, or if the intent reports funds already collected.
+      $query = $this->db->select('marketplace_autopay_bid_terms', 't');
+      $query->join('marketplace_autopay_consent', 'c', 'c.id = t.consent_id AND c.uid = t.uid');
+      $authorization = $query->fields('c', ['customer_id', 'method_id'])
+        ->condition('t.id', $job['terms_id'])->execute()->fetchAssoc();
+      $failedMethod = $error->payment_method->id ?? $error->payment_method ?? NULL;
+      if (!$authorization || $intent->amount_received !== 0
+        || $intent->customer !== $authorization['customer_id']
+        || ($failedMethod !== NULL && $failedMethod !== $authorization['method_id'])) {
+        throw new \DomainException('Decline does not match the original authorization.');
+      }
       $authentication = ($error->code ?? NULL) === 'authentication_required' || ($error->decline_code ?? NULL) === 'authentication_required';
       $this->transition($id, 'confirming', 'manual', [
         'reason' => $authentication ? 'authentication_required' : 'declined',

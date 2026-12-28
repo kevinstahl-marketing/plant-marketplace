@@ -41,7 +41,18 @@ final class DashboardController extends ControllerBase {
       'marketplace_seller_dashboard.statistics'
     )->getStatistics($seller);
 
+    $links = [];
+    foreach ([
+      'marketplace_connect.payments' => $this->t('Payment setup'),
+      'marketplace_order.sales' => $this->t('Manage sales and shipments'),
+    ] as $route => $label) {
+      $url = Url::fromRoute($route);
+      if ($url->access($this->currentUser())) {
+        $links[] = ['#type' => 'link', '#title' => $label, '#url' => $url, '#attributes' => ['class' => ['ui-button']]];
+      }
+    }
     return [
+      '#sale_links' => $links,
       '#theme' => 'marketplace_seller_dashboard',
       '#seller_name' => $seller->label(),
       '#seller_location' => $seller->get('location')->value,

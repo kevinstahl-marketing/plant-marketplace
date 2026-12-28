@@ -22,8 +22,9 @@ use Stripe\ApiRequestor;
 final class EnrollmentFlowTest extends BrowserTestBase {
 
   use StoreCreationTrait;
+  use \Drupal\Tests\media\Traits\MediaTypeCreationTrait;
 
-  protected static $modules = ['marketplace_setup_test'];
+  protected static $modules = ['marketplace_setup_test', 'marketplace_seller_dashboard'];
   protected $defaultTheme = 'stark';
 
   protected function tearDown(): void {
@@ -125,23 +126,47 @@ final class EnrollmentFlowTest extends BrowserTestBase {
     $assert->buttonExists('Replace test card at Stripe');
     $assert->responseNotContains('pm_fixture');
     $assert->responseNotContains('cus_fixture');
-    $seller = $this->drupalCreateUser(['manage own marketplace payment account']);
+    $this->createMediaType('image', ['id' => 'image']);
+    Role::create($sync->read('user.role.marketplace_seller'))->save();
+    $seller = $this->drupalCreateUser(['access content', 'view media']);
+    $seller->addRole('marketplace_seller')->save();
     $grower = Seller::create(['name' => 'Grower', 'user_id' => $seller->id(), 'status' => Seller::STATUS_ACTIVE]);
     $grower->save();
     $db = $this->container->get('database');
+    $this->drupalLogin($seller);
+    $this->drupalGet('seller/dashboard');
+    $assert->linkExists('Payment setup');
+    $assert->linkExists('Manage sales and shipments');
+    $this->clickLink('Create auction');
+    $this->submitForm([
+      'title' => 'Seedling', 'description' => 'Rooted seedling',
+      'files[photos_0_file]' => \Drupal::root() . '/core/tests/fixtures/files/image-1.png',
+      'photos[0][alt]' => 'Seedling leaves', 'starting_price' => '15.00',
+      'shipping[pounds]' => 1, 'shipping[length]' => 6, 'shipping[width]' => 4,
+      'shipping[height]' => 4, 'shipping[flat_rate]' => '5.00', 'shipping[destinations][]' => ['US'],
+    ], 'Save as draft');
+    $assert->pageTextContains('Your auction has been saved as a draft.');
+    $listings = $this->container->get('entity_type.manager')->getStorage('marketplace_auction')->loadByProperties(['title' => 'Seedling']);
+    self::assertCount(1, $listings);
+    $auction = reset($listings);
+    self::assertSame(Auction::STATUS_DRAFT, $auction->get('status')->value);
+    $publish = 'seller/auctions/' . $auction->id() . '/publish';
+    $this->drupalGet($publish);
+    $this->submitForm([], 'Confirm publication');
+    $assert->pageTextContains('Complete your payment account setup');
     $db->insert('marketplace_connect_account')->fields([
       'seller_id' => $grower->id(), 'mode' => 'test', 'country' => 'US', 'platform_account_id' => 'acct_platform',
       'stripe_account_id' => 'acct_grower', 'creation_key' => 'fixture', 'created' => time(), 'changed' => time(),
     ])->execute();
-    $auction = Auction::create([
-      'title' => 'Seedling', 'seller_id' => $seller->id(), 'seller_profile_id' => $grower->id(),
-      'status' => Auction::STATUS_OPEN, 'starting_price' => 1500, 'bid_increment' => 100,
-      'starts_at' => time() - 60, 'ends_at' => time() + 3600, 'bidding_mode' => 'proxy',
-      'flat_shipping_cents' => 500, 'shipping_destinations' => 'US', 'handling_days' => 2,
-    ]);
-    $auction->save();
+    $this->drupalGet($publish);
+    $this->submitForm([], 'Confirm publication');
+    $assert->pageTextContains('Auction successfully published.');
     $bidPath = 'auctions/' . $auction->id();
     $this->drupalGet($bidPath);
+    $assert->pageTextContains('You own this auction.');
+    $this->drupalLogin($buyer);
+    $this->drupalGet('auctions');
+    $this->clickLink('Seedling');
     $assert->pageTextContains('Flat shipping USD 5.00');
     $assert->pageTextContains('Ships to US');
     $assert->pageTextContains('Handling time of 2 business days');

@@ -22,7 +22,7 @@ final class BuyerJourneyTest extends BrowserTestBase {
   public function testBuyerNavigation(): void {
     user_role_grant_permissions('anonymous', ['view marketplace auctions']);
     user_role_grant_permissions('authenticated', ['view marketplace auctions', 'view own commerce_order']);
-    $owner = $this->drupalCreateUser();
+    $owner = $this->drupalCreateUser(['manage own marketplace sales']);
     $seller = Seller::create(['name' => 'Nursery', 'user_id' => $owner->id(), 'status' => Seller::STATUS_ACTIVE]);
     $seller->save();
     $auction = Auction::create([
@@ -78,6 +78,17 @@ final class BuyerJourneyTest extends BrowserTestBase {
     $assert->addressEquals($path);
     $this->drupalGet('seller/sales');
     $assert->statusCodeEquals(403);
+    $this->drupalGet('seller/sales', ['query' => ['state' => 'fulfillment']]);
+    $assert->statusCodeEquals(403);
+    $this->drupalLogout();
+    $this->drupalLogin($owner);
+    $this->drupalGet('seller/sales');
+    $this->clickLink('Awaiting fulfillment');
+    $assert->pageTextContains('No sales in this view.');
+    $this->clickLink('Completed sales');
+    $assert->linkExists('All sales');
+    $this->drupalGet('seller/sales', ['query' => ['state' => 'unknown']]);
+    $assert->statusCodeEquals(404);
   }
 
 }

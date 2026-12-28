@@ -42,6 +42,9 @@ final class SellerFulfillmentTest extends SaleKernelTestBase {
     self::assertFalse($url->access($buyer));
     self::assertSame([], $sales->orders($other));
     self::assertArrayHasKey($id, $sales->orders($seller));
+    self::assertArrayHasKey($id, $sales->orders($seller, 'draft'));
+    self::assertSame([], $sales->orders($seller, 'fulfillment'));
+    self::assertSame([], $sales->orders($other, 'draft'));
     $this->setCurrentUser($seller);
     $order->set('state', 'fulfillment')->save();
     self::assertFalse($order->getState()->isTransitionAllowed('fulfill'));
@@ -66,6 +69,8 @@ final class SellerFulfillmentTest extends SaleKernelTestBase {
     ]);
     $payment->save();
     self::assertTrue($sales->canShip($order));
+    self::assertArrayHasKey($id, $sales->orders($seller, 'fulfillment'));
+    self::assertSame([], $sales->orders($other, 'fulfillment'));
     try {
       $sales->dispatch($other, $id, 0, 'UPS', 'TEST1');
       self::fail('Cross-seller dispatch succeeded.');
@@ -123,6 +128,8 @@ final class SellerFulfillmentTest extends SaleKernelTestBase {
     self::assertTrue($order->getBalance()->isZero());
     self::assertSame($before, $agreement->loadByOrder($id));
     self::assertSame('completed', $order->getState()->getId());
+    self::assertSame([], $sales->orders($seller, 'fulfillment'));
+    self::assertArrayHasKey($id, $sales->orders($seller, 'completed'));
     $shipment = $order->get('shipments')->entity;
     self::assertSame('shipped', $shipment->getState()->getId());
     self::assertSame('UPS', $shipment->getData('marketplace_carrier'));

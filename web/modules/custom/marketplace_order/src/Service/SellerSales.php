@@ -49,12 +49,16 @@ final class SellerSales {
     return $sellerId && $this->salesQuery($sellerId)->condition('m.order_id', $id)->execute()->fetchField();
   }
 
-  public function orders(AccountInterface $actor): array {
+  public function orders(AccountInterface $actor, ?string $state = NULL): array {
     $sellerId = $this->sellerId($actor);
     if (!$sellerId) {
       throw new AccessDeniedHttpException();
     }
-    $ids = $this->salesQuery($sellerId)->extend(PagerSelectExtender::class)
+    $query = $this->salesQuery($sellerId);
+    if ($state !== NULL) {
+      $query->condition('o.state', $state);
+    }
+    $ids = $query->extend(PagerSelectExtender::class)
       ->orderBy('m.order_id', 'DESC')->limit(25)->execute()->fetchCol();
     return $this->entities->getStorage('commerce_order')->loadMultiple($ids);
   }

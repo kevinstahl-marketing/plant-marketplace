@@ -9,6 +9,8 @@ use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Link;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\marketplace_order\Service\FulfillmentGuard;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 final class SellerSalesController extends ControllerBase {
 
@@ -18,9 +20,24 @@ final class SellerSalesController extends ControllerBase {
     return AccessResult::allowedIf($allowed)->cachePerUser()->setCacheMaxAge(0);
   }
 
-  public function listing(): array {
+  public function listing(Request $request): array {
+    $filters = [
+      'all' => $this->t('All sales'),
+      'draft' => $this->t('Awaiting checkout'),
+      'fulfillment' => $this->t('Awaiting fulfillment'),
+      'completed' => $this->t('Completed sales'),
+    ];
+    $state = $request->query->get('state', 'all');
+    if (!isset($filters[$state])) {
+      throw new NotFoundHttpException();
+    }
+    $items = [];
+    foreach ($filters as $key => $label) {
+      $items[] = $key === $state ? $label : Link::createFromRoute($label, 'marketplace_order.sales', [],
+        ['query' => $key === 'all' ? [] : ['state' => $key]]);
+    }
     $rows = [];
-    foreach (\Drupal::service('marketplace_order.sales')->orders($this->currentUser()) as $order) {
+    foreach (\Drupal::service('marketplace_order.sales')->orders($this->currentUser(), $state === 'all' ? NULL : $state) as $order) {
       $rows[] = [
         Link::createFromRoute($this->t('Order @id', ['@id' => $order->id()]), 'marketplace_order.sale', ['sale' => $order->id()]),
         FulfillmentGuard::paid($order) ? $this->t('Paid') : ($order->isPaid() ? $this->t('Payment verification pending') : $this->t('Unpaid')),
@@ -28,8 +45,9 @@ final class SellerSalesController extends ControllerBase {
       ];
     }
     return [
-      '#cache' => ['contexts' => ['user'], 'max-age' => 0],
-      'sales' => ['#type' => 'table', '#header' => [$this->t('Order'), $this->t('Payment'), $this->t('Status')], '#rows' => $rows, '#empty' => $this->t('You have no auction sales.')],
+      '#cache' => ['contexts' => ['user', 'url.query_args:state'], 'max-age' => 0],
+      'filters' => ['#theme' => 'item_list', '#items' => $items, '#attributes' => ['class' => ['inline']]],
+      'sales' => ['#type' => 'table', '#header' => [$this->t('Order'), $this->t('Payment'), $this->t('Status')], '#rows' => $rows, '#empty' => $state === 'all' ? $this->t('You have no auction sales.') : $this->t('No sales in this view.')],
       'pager' => ['#type' => 'pager'],
     ];
   }

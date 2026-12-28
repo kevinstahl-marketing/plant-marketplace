@@ -45,6 +45,10 @@ final class EnrollmentForm extends FormBase {
     $form['status'] = ['#type' => 'item', '#title' => $this->t('Test card enrollment'),
       '#markup' => $active ? $this->t('Card verified') : $this->t('No verified card')];
     if ($active) {
+      if ($enabled && !$this->enrollment->hasCurrentAddresses()) {
+        $form['status']['#markup'] = $this->t('Address verification required');
+        $form['address_warning'] = ['#type' => 'item', '#plain_text' => $this->t('We could not verify your saved shipping and billing addresses. Check your address book and set up your test card again before bidding.')];
+      }
       $form['accepted'] = ['#type' => 'item', '#title' => $this->t('Consent accepted on @date', [
         '@date' => \Drupal::service('date.formatter')->format((int) $active['accepted'], 'short'),
       ]), '#plain_text' => $active['terms']];

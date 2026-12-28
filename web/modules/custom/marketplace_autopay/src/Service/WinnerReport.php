@@ -10,6 +10,8 @@ use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\State\StateInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ModuleHandlerInterface;
+use Drupal\Core\Queue\QueueFactory;
+use Drupal\marketplace_seller\Entity\Seller;
 
 /**
  * Reads local auction operations without refreshing orders or calling Stripe.
@@ -23,6 +25,7 @@ final class WinnerReport {
     private readonly StateInterface $state,
     private readonly EntityTypeManagerInterface $entities,
     private readonly ModuleHandlerInterface $modules,
+    private readonly QueueFactory $queues,
   ) {}
 
   public function status(?int $orderId = NULL): array {
@@ -37,6 +40,9 @@ final class WinnerReport {
     if ($orderId !== NULL) {
       $jobs->condition('r.order_id', $orderId);
     }
+    $due = clone $jobs;
+    $due->condition('r.status', ['prepare', 'review', 'initiating', 'confirming'], 'IN')
+      ->condition('r.due', $now, '<=');
     $counts = clone $jobs;
     $counts->fields('r', ['status', 'reason'])->groupBy('r.status')->groupBy('r.reason');
     $counts->addExpression('COUNT(*)', 'total');
@@ -84,9 +90,32 @@ final class WinnerReport {
       $notices = [
         'delivery_enabled' => $this->config->get('marketplace_notifications.settings')->get('delivery_enabled') === TRUE,
         'counts' => $query->execute()->fetchAllKeyed(),
+        'pending_due' => (int) $db->select('marketplace_notice', 'n')
+          ->condition('status', 'pending')->condition('available', $now, '<=')
+          ->countQuery()->execute()->fetchField(),
+        'oldest_sending' => $db->select('marketplace_notice', 'n')->fields('n', ['available'])
+          ->condition('status', 'sending')->orderBy('available')->range(0, 1)->execute()->fetchField() ?: NULL,
       ];
     }
+    // Reporting is local. An account on file does not prove current Stripe
+    // eligibility, and a zero balance does not authorize dispatch.
+    $missingAccount = $db->select('marketplace_seller', 'g');
+    $missingAccount->leftJoin('marketplace_connect_account', 'c',
+      'c.seller_id = g.id AND c.mode = :mode AND c.stripe_account_id IS NOT NULL', [':mode' => 'test']);
+    $missingAccount->condition('g.status', Seller::STATUS_ACTIVE)->isNull('c.id');
+    $unshipped = $db->select('marketplace_order_settlement', 'm');
+    $unshipped->join('marketplace_auction_settlement', 's', 's.id = m.settlement_id');
+    $unshipped->join('commerce_order', 'o', 'o.order_id = m.order_id AND o.uid = s.winner_id');
+    $unshipped->condition('s.outcome', 'sold')->condition('o.type', 'auction_order')
+      ->condition('o.state', 'fulfillment')->condition('o.balance__number', 0)
+      ->where('o.balance__currency_code = s.currency');
     return [
+      'due_jobs' => (int) $due->countQuery()->execute()->fetchField(),
+      'finance_queue_items' => $this->queues->get('marketplace_finance_reconciliation')->numberOfItems(),
+      'active_sellers_without_test_account' => (int) $missingAccount->countQuery()->execute()->fetchField(),
+      'zero_balance_fulfillment_count' => (int) $unshipped->countQuery()->execute()->fetchField(),
+      'oldest_zero_balance_fulfillment_ids' => $unshipped->fields('m', ['order_id'])
+        ->orderBy('m.created')->orderBy('m.order_id')->range(0, 25)->execute()->fetchCol(),
       'registration' => $user->get('register'), 'verify_email' => $user->get('verify_mail'),
       'missing_buyer_permissions' => $missing, 'enrollment_enabled' => $settings->get('enrollment_enabled'),
       'bid_enrollment_required' => $settings->get('require_bid_enrollment'),

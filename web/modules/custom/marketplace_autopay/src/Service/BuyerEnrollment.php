@@ -105,6 +105,25 @@ final class BuyerEnrollment {
     return $id;
   }
 
+  /**
+   * Check address consent for the signed-in buyer without contacting Stripe.
+   */
+  public function hasCurrentAddresses(): bool {
+    try {
+      $buyer = $this->buyer();
+      $row = $this->status('active');
+      if (!$row) {
+        return FALSE;
+      }
+      [$profile, $hash] = $this->shipping($buyer);
+      $this->acceptedBilling($buyer, $row);
+      return $profile === (int) $row['profile_id'] && hash_equals($row['address_hash'], $hash);
+    }
+    catch (\DomainException) {
+      return FALSE;
+    }
+  }
+
   public function billingOptions(): array {
     $options = [];
     foreach ($this->addresses->loadAll($this->buyer(), 'customer') as $profile) {

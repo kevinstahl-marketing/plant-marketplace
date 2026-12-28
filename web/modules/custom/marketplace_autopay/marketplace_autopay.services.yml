@@ -18,4 +18,4 @@ services:
     arguments: ['marketplace_autopay']
   marketplace_autopay.winner_report:
     class: Drupal\marketplace_autopay\Service\WinnerReport
-    arguments: ['@database', '@datetime.time', '@config.factory', '@state', '@entity_type.manager', '@module_handler']
+    arguments: ['@database', '@datetime.time', '@config.factory', '@state', '@entity_type.manager', '@module_handler', '@queue']

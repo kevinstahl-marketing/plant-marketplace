@@ -44,6 +44,11 @@ final class OperationsController extends ControllerBase {
         [$this->t('Bid enrollment requirement'), $flag($report['bid_enrollment_required'])],
         [$this->t('Configured tax estimates'), $report['tax_destination_count']],
         [$this->t('Automatic test charging and routing'), $flag($report['charging_configured'])],
+        [$this->t('Winner jobs due, including paused jobs'), $report['due_jobs']],
+        [$this->t('Reconciliation queue items, including leased retries'), $report['finance_queue_items']],
+        [$this->t('Active sellers without a linked test account'), $report['active_sellers_without_test_account']],
+        [$this->t('Zero-balance orders awaiting fulfillment'), $report['zero_balance_fulfillment_count']],
+        [$this->t('Oldest 25 awaiting fulfillment, subject to dispatch checks'), implode(', ', $report['oldest_zero_balance_fulfillment_ids']) ?: '—'],
         [$this->t('Reconciliation discrepancies'), $report['discrepancies']],
       ],
     ];
@@ -75,6 +80,8 @@ final class OperationsController extends ControllerBase {
         '#rows' => [
           [$this->t('External delivery'), $flag($report['notifications']['delivery_enabled'])],
           [$this->t('Pending'), $counts['pending'] ?? 0],
+          [$this->t('Pending and due'), $report['notifications']['pending_due']],
+          [$this->t('Oldest delivery still in progress'), $date($report['notifications']['oldest_sending'])],
           [$this->t('Delivery failures'), $counts['failed'] ?? 0],
           [$this->t('Uncertain delivery'), $counts['review'] ?? 0],
           [$this->t('In progress'), $counts['sending'] ?? 0],

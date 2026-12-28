@@ -341,6 +341,11 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     self::assertSame('discrepancy', $finance->reconcile($payment)['reconciliation_status']);
     $report = (new \Drupal\marketplace_autopay\Drush\Commands\WinnerCommands())->status();
     self::assertSame(1, $report['discrepancies']);
+    self::assertSame(0, $report['active_sellers_without_test_account']);
+    self::assertSame(1, $report['zero_balance_fulfillment_count']);
+    self::assertEquals([$this->orderId], $report['oldest_zero_balance_fulfillment_ids']);
+    self::assertSame(9, $report['notifications']['pending_due']);
+    self::assertNull($report['notifications']['oldest_sending']);
     self::assertSame('check_reconciliation', $report['jobs'][0]['next_action']);
     self::assertFalse($this->container->get('marketplace_order.sales')->canShip($order));
     // Restore the fixture's observed transfer and finish this same sale.
@@ -354,6 +359,7 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     $worker->run();
     $order = $this->entityTypeManager->getStorage('commerce_order')->loadUnchanged($this->orderId);
     self::assertSame('completed', $order->getState()->getId());
+    self::assertSame(0, $this->container->get('marketplace_autopay.winner_report')->status()['zero_balance_fulfillment_count']);
     self::assertTrue($order->getBalance()->isZero());
     self::assertCount(1, $order->get('shipments'));
     self::assertSame('shipped', $order->get('shipments')->entity->getState()->getId());

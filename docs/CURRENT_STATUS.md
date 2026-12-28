@@ -1,5 +1,50 @@
 # Plant Marketplace — Development Handoff
 
+## December 28, 2026 recovery and acceptance
+
+Branch `feat/stripe-connect` started four local commits ahead of `cfa335a`. The implementation through `d4d0805` includes seller dashboard links and a browser path from photo upload through readiness-gated publication to private bid authorization. Sellers can filter their own sales by checkout, fulfillment or completion. Address changes now prompt buyers to renew setup. The winner worker refreshes the seller destination before confirming, counts lost confirmation responses and blocks checkout on conflicting decline evidence. The operations page and readiness command show due work, unlinked test sellers, zero-balance fulfillment backlog, finance queue size and notice timing. The new cron test runs the queue worker and captures delivery through shipment. A winner browser test checks checkout denial during verification and access after decline or required authentication. The seller approval view declares its table class for Drupal 11.
+
+**External evidence.** The real Stripe test-mode worker charge at `701fafb` collected USD 26, transferred USD 23 and reconciled. A separate real test decline at `85e66d5` recovered on the original intent. Its temporary probe raised an error on a missing optional field. Read-only Stripe checks confirmed one failed and one paid charge, with one transfer. Hosted Checkout completion, buyer interaction and webhook signatures were simulated. See the [sandbox evidence and rehearsal procedure](payment-reliability-handoff.md#december-28-2026-sandbox-acceptance).
+
+**Retained environment.** Drupal 11.4.10 still bootstraps. Routing is off, the worker UUID is empty, and autopay and notifications are uninstalled. The retained container predates the settlement report service, so the read-only Drush status command needs a cache rebuild there. A read-only query confirmed unmapped sales 1, 9, 10 and 12. No retained cache rebuild, updates, cron, order processing or gateway configuration changes were performed. Keep these sales isolated pending an explicit disposition.
+
+**Fresh installation.** On an empty separate DDEV database, Drupal 11.4.14 minimal installed. Drush's first enable preflight could not autoload Commerce Stripe's requirements class. On a fresh disposable installation only, load and check it before enabling dependent modules as follows. Existing sites with Commerce Stripe installed can skip the first command.
+
+```sh
+ddev drush php:eval '$path=\Drupal::service("extension.list.module")->getPath("commerce_stripe"); require_once $path."/src/Install/Requirements/CommerceStripeRequirements.php"; if (\Drupal\commerce_stripe\Install\Requirements\CommerceStripeRequirements::getRequirements()) throw new RuntimeException("Stripe requirements failed"); \Drupal::service("module_installer")->install(["commerce_stripe"]);'
+ddev drush en marketplace_autopay marketplace_notifications marketplace_seller_dashboard -y
+ddev drush cr
+ddev drush updatedb:status
+```
+
+The cache rebuild succeeded, no updates were pending and all seven marketplace settings objects validated. This minimal site lacks the exported buyer role, store, checkout and tax configuration. Rehearse the full deployment configuration and upgrade hooks on a deployment copy. Assign the buyer and seller roles only through approved enrollment. Registration remains admin-only. Enrollment, bid enforcement, automatic charging, routing and notification delivery default off.
+
+### Development operations
+
+Inspect without creating orders, sending notices or calling Stripe. The combined commands require the corresponding modules and an up-to-date container.
+
+```sh
+ddev drush marketplace:readiness --format=json
+ddev drush marketplace:settlement-status --format=json
+ddev drush marketplace:autopay-status --format=json
+ddev drush marketplace:notice-status --format=json
+ddev drush queue:list --format=json
+```
+
+On the **empty disposable project only**, verify zero historical sales, payment and notice records and local-only mail before running `ddev drush cron`. On the fresh site cron updated the worker timestamp and left queues empty. For a disposable auction, repeat cron across closing, handoff, preparation, the review deadline and reconciliation. Check that due jobs fall and the latest reconciliation matches before dispatch. Zero balance alone does not permit shipping. A stale sending timestamp needs transport investigation. Do not requeue uncertain sends or reconfirm an unresolved intent. Keep the settlement worker paused everywhere with historical backlog.
+
+### Verification checkpoint
+
+The complete fixed-copy run at `e058695` passed **183 tests and 4,336 assertions** with 100 deprecations on PHP 8.4.18, Drupal 11.4.14 and PHPUnit 11.5.58. The two tests added during that run and the updated seller approval test passed together at `d4d0805` (3 tests, 147 assertions, 91 deprecations). The approval test overlaps the full run, giving 185 distinct passing tests. PHPUnit used the isolated `marketplace_test` database and disposable nginx/PHP-FPM endpoint. All ordinary regression tests use simulated Stripe transport. The separate external runs are described above.
+
+Fresh-site anonymous HTTP requests to payment settings, wins, bids, seller sales, seller dashboard and payment operations each returned 403. Checked the active service container, queue list and both status commands. The installed schema versions are auction 11009, order 11001, autopay 11001 and notifications 11002. No retained-site migration was attempted.
+
+The previous full log had 177 tests and 3,838 assertions. The initial browser baseline reproduced the incomplete seller fixture failure (2 tests, 43 assertions, 1 failure). Supplying the exported authenticated role's public file permission corrected it. A first full run mixed a new constructor with the prior service definition during a sync (178 tests, 3,917 assertions, 1 error). The consistent worker kernel rerun passed 25 tests and 2,048 assertions. An initial seller filter test kept the self-registered buyer session, fixed by explicitly logging out before switching to the seller. The combined operations, address, proxy and navigation checks passed 4 tests and 223 assertions.
+
+The scheduled mail and queue test passed 96 assertions, the recovery browser test passed 14 assertions, and the updated seller approval view passed 37 assertions without the previous Views class deprecation. All 181 custom PHP, module and install files passed lint. Composer validation passed.
+
+**Next milestone.** On an isolated deployment copy exercise hosted setup, replacement, SCA and genuine signed delivery against an isolated Stripe listener. Verify end-user recovery in the actual payment element. Before beta, confirm destination tax coverage, private enrollment and seller onboarding policy, cron cadence, mail transport, escalation ownership and historical sale disposition. Live processing remains unsupported.
+
 ## Private beta recovery, December 22, 2026
 
 Recovered the interrupted implementation on `feat/stripe-connect` at `cfa335a`. The December 15 entry below is historical. Saved-card enrollment, bid authorization, automatic winner processing, guarded notice delivery and owned addresses were already committed before recovery.

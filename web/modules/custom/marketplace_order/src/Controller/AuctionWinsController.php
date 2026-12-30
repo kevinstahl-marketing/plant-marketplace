@@ -39,10 +39,11 @@ final class AuctionWinsController extends ControllerBase {
       $action = $win->order_id ? $this->t('Order unavailable') : $this->t('Checkout pending');
       $order = $orders[$win->order_id] ?? NULL;
       $status = [];
+      $actions = [];
       if ($order && $order->bundle() === 'auction_order'
         && (int) $order->getCustomerId() === (int) $account->id()) {
         if (\Drupal::hasService('marketplace_notifications.messages') && $order->getState()->getId() !== 'canceled') {
-          $status[] = Link::createFromRoute($this->t('Contact grower'), 'marketplace_notifications.contact', ['auction' => $win->auction_id]);
+          $actions[] = Link::createFromRoute($this->t('Contact grower'), 'marketplace_notifications.contact', ['auction' => $win->auction_id]);
         }
         $status[] = $order->getState()->getLabel();
         $shipments = $order->hasField('shipments') ? $order->get('shipments')->referencedEntities() : [];
@@ -59,7 +60,7 @@ final class AuctionWinsController extends ControllerBase {
           $status[] = $item;
         }
         if ($order->getState()->getId() === 'completed' && $shipments && !in_array($order->id(), $reviewed)) {
-          $status[] = Link::createFromRoute($this->t('Review grower'), 'marketplace_order.review', ['sale' => $order->id()]);
+          $actions[] = Link::createFromRoute($this->t('Review grower'), 'marketplace_order.review', ['sale' => $order->id()]);
         }
         $draft = $order->getState()->getId() === 'draft';
         $url = $draft
@@ -69,7 +70,12 @@ final class AuctionWinsController extends ControllerBase {
           ? Link::fromTextAndUrl($draft ? $this->t('Continue to checkout') : $this->t('View order'), $url)
           : ($draft ? $this->t('Checkout unavailable') : $this->t('Order unavailable'));
       }
-      $rows[] = [['data' => ['#plain_text' => $win->title]], $action, ['data' => ['#theme' => 'item_list', '#items' => $status]]];
+      $rows[] = [
+        ['data' => ['#plain_text' => $win->title]],
+        $action,
+        ['data' => ['#theme' => 'item_list', '#items' => $status]],
+        ['data' => ['#theme' => 'item_list', '#items' => $actions]],
+      ];
     }
 
     $history = Url::fromRoute('view.commerce_user_orders.order_page', ['user' => $account->id()]);
@@ -83,7 +89,7 @@ final class AuctionWinsController extends ControllerBase {
       '#cache' => ['contexts' => ['user'], 'max-age' => 0],
       'wins' => [
         '#type' => 'table',
-        '#header' => [$this->t('Auction'), $this->t('Order'), $this->t('Payment and shipment status')],
+        '#header' => [$this->t('Auction'), $this->t('Order'), $this->t('Payment and shipment status'), $this->t('Grower')],
         '#rows' => $rows,
         '#empty' => $this->t('You have no settled auction wins.'),
       ],

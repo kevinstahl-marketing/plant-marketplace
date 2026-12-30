@@ -424,7 +424,11 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     self::assertSame(['bid_accepted', 'bid_accepted', 'fulfill', 'outbid', 'paid', 'published', 'review_ready', 'shipped', 'sold', 'won'], $this->notices());
     $this->setCurrentUser($order->getCustomer());
     $listing = new \Drupal\marketplace_order\Controller\AuctionWinsController();
-    $items = $listing->listing()['wins']['#rows'][0][2]['data']['#items'];
+    $row = $listing->listing()['wins']['#rows'][0];
+    $items = $row[2]['data']['#items'];
+    $actions = $row[3]['data']['#items'];
+    self::assertSame('marketplace_notifications.contact', $actions[0]->getUrl()->getRouteName());
+    self::assertSame('marketplace_order.review', $actions[1]->getUrl()->getRouteName());
     self::assertStringContainsString('UPS BETA-TRACK', implode(' ', $items));
   }
 

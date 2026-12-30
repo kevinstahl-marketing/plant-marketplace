@@ -49,3 +49,9 @@ templates:
   review_ready:
     subject: 'Review your winning order'
     body: 'Your order is ready. Open My auction wins to check your total and the scheduled payment time, or pay in checkout.'
+  ending:
+    subject: 'An auction on your watchlist ends soon'
+    body: 'Check the current price and closing time. Last-minute bids may extend the auction.'
+  grower_open:
+    subject: 'A grower you follow has new auctions'
+    body: 'Visit the grower’s storefront for their latest listings.'

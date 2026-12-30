@@ -10,6 +10,17 @@
  */
 function marketplace_notifications_schema(): array {
   return [
+    'marketplace_subscription' => [
+      'description' => 'Private auction watches and grower follows.',
+      'fields' => [
+        'kind' => ['type' => 'varchar_ascii', 'length' => 12, 'not null' => TRUE],
+        'target' => ['type' => 'int', 'unsigned' => TRUE, 'not null' => TRUE],
+        'uid' => ['type' => 'int', 'unsigned' => TRUE, 'not null' => TRUE],
+        'since' => ['type' => 'int', 'not null' => TRUE],
+      ],
+      'primary key' => ['uid', 'kind', 'target'],
+      'indexes' => ['target' => ['kind', 'target', 'uid'], 'recent' => ['uid', 'kind', 'since']],
+    ],
     'marketplace_notice' => [
       'description' => 'Account notices and transport acceptance state.',
       'fields' => [
@@ -19,10 +30,18 @@ function marketplace_notifications_schema(): array {
         'uid' => ['type' => 'int', 'unsigned' => TRUE, 'not null' => TRUE],
         'status' => ['type' => 'varchar_ascii', 'length' => 16, 'not null' => TRUE],
         'attempts' => ['type' => 'int', 'unsigned' => TRUE, 'not null' => TRUE, 'default' => 0],
+        'created' => ['type' => 'int', 'not null' => TRUE, 'default' => 0],
+        'read_at' => ['type' => 'int', 'not null' => TRUE, 'default' => 0],
+        'priority' => ['type' => 'int', 'size' => 'tiny', 'not null' => TRUE, 'default' => 0],
         'available' => ['type' => 'int', 'not null' => TRUE],
       ],
       'primary key' => ['event_key'],
-      'indexes' => ['dispatch' => ['status', 'available']],
+      'indexes' => [
+        'dispatch' => ['status', 'available'],
+        'history' => ['uid', 'created'],
+        'unread' => ['uid', 'read_at'],
+        'subject' => ['kind', 'subject_id', 'uid', 'created'],
+      ],
     ],
   ];
 }
@@ -63,4 +82,27 @@ function marketplace_notifications_update_11002(): void {
   $config = \Drupal::configFactory()->getEditable($name);
   $defaults = new \Drupal\Core\Config\FileStorage(\Drupal::service('extension.list.module')->getPath('marketplace_notifications') . '/config/install');
   $config->set('templates', ($config->get('templates') ?? []) + $defaults->read($name)['templates'])->save();
+}
+
+/**
+ * Separate private read history from delivery and add saved relationships.
+ */
+function marketplace_notifications_update_11003(): void {
+  $schema = \Drupal::database()->schema();
+  $tables = marketplace_notifications_schema();
+  if (!$schema->tableExists('marketplace_subscription')) {
+    $schema->createTable('marketplace_subscription', $tables['marketplace_subscription']);
+  }
+  $table = 'marketplace_notice';
+  foreach (['created', 'read_at', 'priority'] as $name) {
+    if (!$schema->fieldExists($table, $name)) {
+      $schema->addField($table, $name, $tables[$table]['fields'][$name]);
+    }
+  }
+  foreach (['history', 'unread', 'subject'] as $name) {
+    if (!$schema->indexExists($table, $name)) {
+      $schema->addIndex($table, $name, $tables[$table]['indexes'][$name], $tables[$table]);
+    }
+  }
+  marketplace_notifications_update_11002();
 }

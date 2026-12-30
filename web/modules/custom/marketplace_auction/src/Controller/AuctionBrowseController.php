@@ -24,23 +24,33 @@ final class AuctionBrowseController extends ControllerBase {
       ->orderBy('a.ends_at')->orderBy('a.id')->limit(25)->execute()->fetchCol();
 
     $rows = [];
+    $controls = \Drupal::hasService('marketplace_notifications.subscriptions') && $this->currentUser()->isAuthenticated()
+      ? \Drupal::service('marketplace_notifications.subscriptions')->links('watch', $ids) : NULL;
+    $header = [$this->t('Auction'), $this->t('Current price'), $this->t('Bidding ends')];
+    if ($controls !== NULL) {
+      $header[] = $this->t('Watchlist');
+    }
     foreach ($this->entityTypeManager()->getStorage('marketplace_auction')->loadMultiple($ids) as $auction) {
       if (!$auction->access('view', $this->currentUser())) {
         continue;
       }
       $hasBids = (int) $auction->get('bid_count')->value > 0;
       $price = (int) $auction->get($hasBids ? 'current_price' : 'starting_price')->value;
-      $rows[] = [
+      $row = [
         Link::createFromRoute($auction->label(), 'marketplace_auction.detail', ['marketplace_auction' => $auction->id()]),
         $this->t('USD @price', ['@price' => number_format($price / 100, 2)]),
         \Drupal::service('date.formatter')->format((int) $auction->get('ends_at')->value, 'short'),
       ];
+      if ($controls !== NULL) {
+        $row[] = $controls[$auction->id()] ?? '';
+      }
+      $rows[] = $row;
     }
     return [
-      '#cache' => ['max-age' => 0, 'contexts' => ['user.permissions']],
+      '#cache' => ['max-age' => 0, 'contexts' => ['user', 'user.permissions']],
       'auctions' => [
         '#type' => 'table',
-        '#header' => [$this->t('Auction'), $this->t('Current price'), $this->t('Bidding ends')],
+        '#header' => $header,
         '#rows' => $rows,
         '#empty' => $this->t('No auctions are open for bidding. Check back for new listings.'),
       ],

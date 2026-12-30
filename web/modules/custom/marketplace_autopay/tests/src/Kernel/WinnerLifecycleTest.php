@@ -57,7 +57,7 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     }
     $this->container->set('datetime.time', $clock);
     $this->installSaleSchema();
-    $this->installSchema('marketplace_notifications', ['marketplace_notice']);
+    $this->installSchema('marketplace_notifications', ['marketplace_notice', 'marketplace_subscription']);
     $this->installConfig(['marketplace_notifications']);
     $this->container->get('state')->set('marketplace_notifications.first_settlement', 1);
     $this->createUser([], 'reserved_admin');

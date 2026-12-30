@@ -45,6 +45,8 @@ final class NoticeDelivery {
         'subject_id' => $subject,
         'uid' => $uid,
         'status' => 'pending',
+        'created' => $this->time->getCurrentTime(),
+        'priority' => in_array($kind, ['outbid', 'outbid_at_entry', 'ending', 'review_ready'], TRUE) ? 1 : 0,
         'available' => $this->time->getCurrentTime(),
       ])->key('event_key', implode('.', [$kind, $subject, $uid, $sequence]))->execute();
   }
@@ -125,7 +127,7 @@ final class NoticeDelivery {
     $now = $this->time->getCurrentTime();
     $rows = $this->db->select('marketplace_notice', 'n')->fields('n')
       ->condition('status', 'pending')->condition('available', $now, '<=')
-      ->orderBy('available')->orderBy('event_key')->range(0, 25)->execute()->fetchAll();
+      ->orderBy('priority', 'DESC')->orderBy('available')->orderBy('event_key')->range(0, 50)->execute()->fetchAll();
     foreach ($rows as $notice) {
       $claim = $this->db->update('marketplace_notice')->fields(['status' => 'sending', 'available' => $now])
         ->expression('attempts', 'attempts + 1')->condition('event_key', $notice->event_key)
@@ -163,6 +165,10 @@ final class NoticeDelivery {
     if (!$account || !$account->isAuthenticated() || !$account->isActive() || !$account->getEmail()) {
       return 'skipped';
     }
+    if (in_array($notice->kind, ['ending', 'grower_open'], TRUE)
+      && !\Drupal::service('marketplace_notifications.subscriptions')->preferences((int) $account->id())['email']) {
+      return 'skipped';
+    }
     $link = $this->link($notice->kind, (int) $notice->subject_id, $account);
     if (!$link || !$link->access($account)) {
       return 'skipped';
@@ -184,8 +190,26 @@ final class NoticeDelivery {
     };
   }
 
+  public function unread(): int {
+    return (int) $this->db->select('marketplace_notice', 'n')
+      ->condition('uid', \Drupal::currentUser()->id())->condition('read_at', 0)
+      ->condition('created', 0, '>')->countQuery()->execute()->fetchField();
+  }
+
+  public function destination(object $notice): ?Url {
+    $account = \Drupal::currentUser();
+    if (!$account->isAuthenticated() || (int) $notice->uid !== (int) $account->id()) {
+      return NULL;
+    }
+    $url = $this->link($notice->kind, (int) $notice->subject_id, $account);
+    return $url && $url->access($account) ? $url : NULL;
+  }
+
   private function link(string $kind, int $id, AccountInterface $account): ?Url {
     $uid = (int) $account->id();
+    if (in_array($kind, ['ending', 'grower_open'], TRUE)) {
+      return \Drupal::service('marketplace_notifications.subscriptions')->destination($kind, $id, $account);
+    }
     if (in_array($kind, ['applied', 'approved', 'rejected'], TRUE)) {
       $seller = $this->entities->getStorage('marketplace_seller')->load($id);
       $required = match ($kind) {

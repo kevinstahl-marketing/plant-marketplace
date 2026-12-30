@@ -11,6 +11,7 @@ use Drupal\marketplace_seller\Entity\Seller;
 function marketplace_notifications_cron(): void {
   $delivery = \Drupal::service('marketplace_notifications.delivery');
   $delivery->collectSales();
+  \Drupal::service('marketplace_notifications.subscriptions')->collect($delivery);
   $delivery->dispatch();
 }
 

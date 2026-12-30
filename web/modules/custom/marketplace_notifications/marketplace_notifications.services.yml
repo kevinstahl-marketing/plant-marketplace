@@ -5,3 +5,6 @@ services:
   logger.channel.marketplace_notifications:
     parent: logger.channel_base
     arguments: ['marketplace_notifications']
+  marketplace_notifications.subscriptions:
+    class: Drupal\marketplace_notifications\Service\Subscriptions
+    arguments: ['@database', '@current_user', '@entity_type.manager', '@datetime.time', '@user.data']

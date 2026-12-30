@@ -29,7 +29,7 @@ final class NoticeDeliveryTest extends SaleKernelTestBase {
   protected function setUp(): void {
     parent::setUp();
     $this->createUser([], 'reserved_admin');
-    $this->installSchema('marketplace_notifications', ['marketplace_notice']);
+    $this->installSchema('marketplace_notifications', ['marketplace_notice', 'marketplace_subscription']);
     $this->installConfig(['marketplace_notifications']);
     self::assertCount(0, $this->container->get('config.typed')->get('marketplace_notifications.settings')->validate());
     $mail = $this->createMock(MailManagerInterface::class);
@@ -102,6 +102,53 @@ final class NoticeDeliveryTest extends SaleKernelTestBase {
       self::assertNotEmpty($config->get("templates.$kind.body"));
     }
     self::assertCount(0, $this->container->get('config.typed')->get($name)->validate());
+  }
+
+  public function testReminderDeliveryRechecksWatchAndDeadline(): void {
+    $now = time();
+    $clock = $this->createMock(\Drupal\Component\Datetime\TimeInterface::class);
+    foreach (['getCurrentTime', 'getRequestTime', 'getCurrentMicroTime', 'getRequestMicroTime'] as $method) {
+      $clock->method($method)->willReturnCallback(function () use (&$now) {
+        return $now;
+      });
+    }
+    $this->container->set('datetime.time', $clock);
+    $this->installSaleSchema();
+    $this->container->get('router.builder')->rebuild();
+    $owner = $this->createUser([]);
+    $seller = Seller::create(['name' => 'Garden', 'user_id' => $owner->id(), 'status' => Seller::STATUS_ACTIVE]);
+    $seller->save();
+    $buyer = $this->createUser(['view marketplace auctions']);
+    $this->setCurrentUser($buyer);
+    $subscriptions = $this->container->get('marketplace_notifications.subscriptions');
+    $delivery = $this->container->get('marketplace_notifications.delivery');
+    $subscriptions->setPreferences(['email' => TRUE, 'ending' => TRUE]);
+    $auctions = [];
+    foreach (['extended', 'removed', 'expired', 'valid'] as $scenario) {
+      $auction = \Drupal\marketplace_auction\Entity\Auction::create([
+        'title' => $scenario, 'seller_id' => $owner->id(), 'seller_profile_id' => $seller->id(),
+        'status' => 'open', 'starting_price' => 1000, 'bid_increment' => 100,
+        'starts_at' => $now - 600, 'ends_at' => $now + ($scenario === 'expired' ? 30 : 1200),
+        'soft_close_window' => 1800, 'soft_close_extension' => 7200, 'bidding_mode' => 'direct',
+      ]);
+      $auction->save();
+      $subscriptions->change('watch', (int) $auction->id(), TRUE);
+      $auctions[$scenario] = $auction;
+    }
+    $subscriptions->collect($delivery);
+    $subscriptions->collect($delivery);
+    $subscriptions->change('watch', (int) $auctions['removed']->id(), FALSE);
+    $bidder = $this->createUser(['place marketplace bids']);
+    $this->setCurrentUser($bidder);
+    $this->container->get('marketplace_auction.bid_manager')->placeBid((int) $auctions['extended']->id(), (int) $bidder->id(), 1000);
+    $now += 60;
+    $this->config('marketplace_notifications.settings')->set('delivery_enabled', TRUE)->save();
+    $delivery->dispatch();
+    $delivery->dispatch();
+    $alerts = array_values(array_filter($this->messages, fn ($item) => $item[0] === 'ending'));
+    self::assertCount(1, $alerts);
+    self::assertSame($buyer->getEmail(), $alerts[0][1]);
+    self::assertStringContainsString('/auctions/' . $auctions['valid']->id(), $alerts[0][2]['link']);
   }
 
   public function testBoundedRetryAndAmbiguousDelivery(): void {

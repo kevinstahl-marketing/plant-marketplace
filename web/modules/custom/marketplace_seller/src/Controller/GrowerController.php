@@ -92,6 +92,13 @@ final class GrowerController extends ControllerBase {
       'closed',
     );
 
+    if (\Drupal::hasService('marketplace_notifications.subscriptions') && $this->currentUser()->isAuthenticated()) {
+      $links = \Drupal::service('marketplace_notifications.subscriptions')->links('follow', [$seller->id()]);
+      if ($links) {
+        $build['follow'] = reset($links)->toRenderable() + ['#weight' => -2];
+      }
+      $build['#cache']['contexts'][] = 'user';
+    }
     return $build;
   }
 

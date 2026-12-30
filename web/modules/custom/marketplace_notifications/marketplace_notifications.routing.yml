@@ -1,0 +1,53 @@
+marketplace_notifications.center:
+  path: '/account/notifications'
+  defaults:
+    _form: '\Drupal\marketplace_notifications\Form\NoticeCenter'
+    _title: 'Notifications'
+  requirements:
+    _user_is_logged_in: 'TRUE'
+  options:
+    no_cache: TRUE
+
+marketplace_notifications.preferences:
+  path: '/account/notifications/preferences'
+  defaults:
+    _form: '\Drupal\marketplace_notifications\Form\Preferences'
+    _title: 'Notification preferences'
+  requirements:
+    _user_is_logged_in: 'TRUE'
+  options:
+    no_cache: TRUE
+
+marketplace_notifications.watchlist:
+  path: '/account/watchlist'
+  defaults:
+    _controller: '\Drupal\marketplace_notifications\Controller\SavedController::watchlist'
+    _title: 'My watchlist'
+  requirements:
+    _user_is_logged_in: 'TRUE'
+  options:
+    no_cache: TRUE
+
+marketplace_notifications.growers:
+  path: '/account/growers'
+  defaults:
+    _controller: '\Drupal\marketplace_notifications\Controller\SavedController::growers'
+    _title: 'Followed growers'
+  requirements:
+    _user_is_logged_in: 'TRUE'
+  options:
+    no_cache: TRUE
+
+marketplace_notifications.subscription:
+  path: '/account/saved/{kind}/{target}/{operation}'
+  defaults:
+    _form: '\Drupal\marketplace_notifications\Form\SubscriptionForm'
+    _title: 'Update saved items'
+  requirements:
+    _user_is_logged_in: 'TRUE'
+    _custom_access: '\Drupal\marketplace_notifications\Form\SubscriptionForm::access'
+    kind: 'watch|follow'
+    target: '[1-9][0-9]*'
+    operation: 'add|remove'
+  options:
+    no_cache: TRUE

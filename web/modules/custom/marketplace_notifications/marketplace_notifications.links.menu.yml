@@ -1,0 +1,12 @@
+marketplace_notifications.center:
+  title: 'Notifications'
+  route_name: marketplace_notifications.center
+  menu_name: account
+marketplace_notifications.watchlist:
+  title: 'My watchlist'
+  route_name: marketplace_notifications.watchlist
+  menu_name: account
+marketplace_notifications.growers:
+  title: 'Followed growers'
+  route_name: marketplace_notifications.growers
+  menu_name: account

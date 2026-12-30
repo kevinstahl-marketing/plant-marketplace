@@ -72,6 +72,10 @@ final class AuctionController extends ControllerBase {
         ?? 'plain_text',
     ];
 
+    $grower = Url::fromRoute('marketplace_seller.storefront', ['marketplace_seller' => $auction->get('seller_profile_id')->target_id]);
+    if ($auction->hasEligibleSeller() && $grower->access($account)) {
+      $build['grower'] = Link::fromTextAndUrl($this->t('Visit @grower', ['@grower' => $auction->getSellerProfile()->label()]), $grower)->toRenderable();
+    }
     $build['details'] = [
       '#theme' => 'item_list',
       '#items' => [
@@ -176,6 +180,13 @@ final class AuctionController extends ControllerBase {
       $build['readiness'] = Link::createFromRoute($this->t('Check bidding requirements'),
         'marketplace_auction.account', [], ['query' => ['auction' => $auction->id()]])->toRenderable();
       $build['readiness']['#weight'] = -1;
+    }
+    if (\Drupal::hasService('marketplace_notifications.subscriptions') && $this->currentUser()->isAuthenticated()) {
+      $links = \Drupal::service('marketplace_notifications.subscriptions')->links('watch', [$auction->id()]);
+      if ($links) {
+        $build['watch'] = reset($links)->toRenderable() + ['#weight' => -2];
+      }
+      $build['#cache']['contexts'][] = 'user';
     }
     return $build;
   }

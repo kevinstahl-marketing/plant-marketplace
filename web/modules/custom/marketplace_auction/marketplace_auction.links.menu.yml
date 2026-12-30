@@ -14,3 +14,9 @@ marketplace_auction.browse:
   title: 'Open auctions'
   route_name: marketplace_auction.browse
   menu_name: main
+
+marketplace_auction.account:
+  title: 'My marketplace'
+  route_name: marketplace_auction.account
+  menu_name: account
+  weight: -10

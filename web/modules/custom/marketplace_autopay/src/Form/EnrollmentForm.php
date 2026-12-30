@@ -49,6 +49,9 @@ final class EnrollmentForm extends FormBase {
         $form['status']['#markup'] = $this->t('Address verification required');
         $form['address_warning'] = ['#type' => 'item', '#plain_text' => $this->t('We could not verify your saved shipping and billing addresses. Check your address book and set up your test card again before bidding.')];
       }
+      if ($enabled) {
+        $form['check'] = ['#type' => 'submit', '#value' => $this->t('Check saved card with Stripe')];
+      }
       $form['accepted'] = ['#type' => 'item', '#title' => $this->t('Consent accepted on @date', [
         '@date' => \Drupal::service('date.formatter')->format((int) $active['accepted'], 'short'),
       ]), '#plain_text' => $active['terms']];
@@ -94,6 +97,10 @@ final class EnrollmentForm extends FormBase {
           $form_state->setRedirect('entity.user.canonical', ['user' => $this->currentUser()->id()]);
         }
         $this->messenger()->addStatus($this->t('Automatic payment consent withdrawn.'));
+      }
+      elseif ($action === 'check') {
+        $this->enrollment->verifyBidder((int) $this->currentUser()->id());
+        $this->messenger()->addStatus($this->t('Your saved card is still attached and has not expired.'));
       }
       elseif ($action === 'verify') {
         $this->enrollment->finish((int) $form_state->getValue('pending_id'));

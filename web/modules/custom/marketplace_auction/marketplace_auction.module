@@ -22,3 +22,50 @@ function marketplace_auction_cron(): void {
     );
   }
 }
+
+/**
+ * Mark only new public registrations initiated under the opt-in policy.
+ */
+function marketplace_auction_user_insert(\Drupal\user\UserInterface $user): void {
+  if (\Drupal::routeMatch()->getRouteName() === 'user.register'
+    && \Drupal::currentUser()->isAnonymous() && marketplace_auction_self_registration()) {
+    \Drupal::service('user.data')->set('marketplace_auction', $user->id(), 'registration', hash('sha256', $user->getEmail()));
+  }
+}
+
+function marketplace_auction_self_registration(): bool {
+  $settings = \Drupal::config('user.settings');
+  return $settings->get('register') === 'visitors' && $settings->get('verify_mail') === TRUE
+    && \Drupal::config('marketplace_auction.settings')->get('verified_buyer_registration') === TRUE;
+}
+
+/**
+ * Only core's validated one-time login can consume a pending registration.
+ */
+function marketplace_auction_user_login(\Drupal\user\UserInterface $user): void {
+  if (\Drupal::routeMatch()->getRouteName() !== 'user.reset.login' || !$user->isActive()) {
+    return;
+  }
+  $data = \Drupal::service('user.data');
+  $pending = $data->get('marketplace_auction', $user->id(), 'registration');
+  if (!$pending) {
+    return;
+  }
+  $data->delete('marketplace_auction', $user->id(), 'registration');
+  if (!marketplace_auction_self_registration() || !hash_equals($pending, hash('sha256', $user->getEmail()))
+    || $user->getRoles(TRUE)) {
+    return;
+  }
+  $role = \Drupal\user\Entity\Role::load('marketplace_buyer');
+  $allowed = [
+    'create customer profile', 'update own customer profile', 'view own customer profile',
+    'create marketplace seller profile', 'view marketplace auctions', 'place marketplace bids',
+  ];
+  if (!$role || $role->isAdmin() || array_diff($role->getPermissions(), $allowed)
+    || !$role->hasPermission('place marketplace bids')) {
+    \Drupal::logger('marketplace_auction')->warning('Buyer role requires administrator review before automatic enrollment.');
+    return;
+  }
+  $user->addRole('marketplace_buyer');
+  $user->save();
+}

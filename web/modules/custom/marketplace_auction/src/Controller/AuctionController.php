@@ -172,6 +172,11 @@ final class AuctionController extends ControllerBase {
       '#plain_text' => $this->t('Showing up to 50 recent bids.'),
     ];
 
+    if ($account->isAuthenticated() && $open && (int) $account->id() !== $auction->getSellerId()) {
+      $build['readiness'] = Link::createFromRoute($this->t('Check bidding requirements'),
+        'marketplace_auction.account', [], ['query' => ['auction' => $auction->id()]])->toRenderable();
+      $build['readiness']['#weight'] = -1;
+    }
     return $build;
   }
 

@@ -329,3 +329,13 @@ function marketplace_auction_update_11009(): void {
     }
   }
 }
+
+/**
+ * Keep automatic role assignment disabled on existing sites.
+ */
+function marketplace_auction_update_11010(): void {
+  $config = \Drupal::configFactory()->getEditable('marketplace_auction.settings');
+  if ($config->get('verified_buyer_registration') === NULL) {
+    $config->set('verified_buyer_registration', FALSE)->save();
+  }
+}

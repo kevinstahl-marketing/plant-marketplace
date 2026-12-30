@@ -310,3 +310,36 @@ function marketplace_autopay_marketplace_verified_intent(\Drupal\commerce_order\
     throw new \DomainException('The successful payment differs from the submitted winner authorization.');
   }
 }
+
+/**
+ * Adds buyer-specific checks without contacting Stripe on page views.
+ */
+function marketplace_autopay_marketplace_buyer_readiness(?\Drupal\marketplace_auction\Entity\Auction $auction): array {
+  $settings = \Drupal::config('marketplace_autopay.settings');
+  if (!$settings->get('require_bid_enrollment')) {
+    return [];
+  }
+  if (!$settings->get('enrollment_enabled')) {
+    return [t('Payment enrollment is paused. Please contact the marketplace.')];
+  }
+  $service = \Drupal::service('marketplace_autopay.enrollment');
+  if (!$service->billingOptions()) {
+    return [t('Add a shipping and billing address before setting up payment.')];
+  }
+  if (!$service->status('active')) {
+    return [$service->status('pending') ? t('Finish your card setup and verify it in Auction payment settings.')
+      : t('Set up a card and accept payment terms in Auction payment settings.')];
+  }
+  if (!$service->hasCurrentAddresses()) {
+    return [t('Check your shipping and billing addresses and renew your payment consent.')];
+  }
+  if ($auction) {
+    try {
+      $service->quote((int) $auction->id(), $auction->getMinimumBid());
+    }
+    catch (\DomainException $e) {
+      return [$e->getMessage()];
+    }
+  }
+  return [t('Addresses and consent are on file. Check your saved card in Auction payment settings. Each bid requires separate confirmation.')];
+}

@@ -208,6 +208,8 @@ final class EnrollmentFlowTest extends BrowserTestBase {
     $this->drupalGet($path);
     $this->submitForm([], 'Verify completed Stripe setup');
     $assert->pageTextContains('Card verified');
+    $this->submitForm([], 'Check saved card with Stripe');
+    $assert->pageTextContains('Your saved card is still attached');
     $assert->buttonExists('Replace test card at Stripe');
     $assert->responseNotContains('pm_fixture');
     $assert->responseNotContains('cus_fixture');
@@ -252,6 +254,9 @@ final class EnrollmentFlowTest extends BrowserTestBase {
     $this->drupalLogin($buyer);
     $this->drupalGet('auctions');
     $this->clickLink('Seedling');
+    $this->clickLink('Check bidding requirements');
+    $assert->pageTextContains('A tax estimate is unavailable');
+    $this->clickLink('Return to Seedling');
     $assert->pageTextContains('Flat shipping USD 5.00');
     $assert->pageTextContains('Ships to US');
     $assert->pageTextContains('Handling time of 2 business days');

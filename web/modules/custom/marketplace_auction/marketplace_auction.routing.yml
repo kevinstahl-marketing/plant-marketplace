@@ -81,3 +81,13 @@ marketplace_auction.browse:
     _permission: 'view marketplace auctions'
   options:
     no_cache: TRUE
+
+marketplace_auction.account:
+  path: '/account/marketplace'
+  defaults:
+    _controller: '\Drupal\marketplace_auction\Controller\BuyerAccountController::overview'
+    _title: 'My marketplace'
+  requirements:
+    _user_is_logged_in: 'TRUE'
+  options:
+    no_cache: TRUE

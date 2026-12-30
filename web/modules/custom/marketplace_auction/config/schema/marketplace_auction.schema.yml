@@ -23,3 +23,6 @@ marketplace_auction.settings:
     default_soft_close_extension:
       type: integer
       label: 'Default soft close extension in seconds'
+    verified_buyer_registration:
+      type: boolean
+      label: 'Assign the limited buyer role after verified public registration'

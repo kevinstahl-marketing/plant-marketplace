@@ -65,3 +65,6 @@ services:
       - '@database'
       - '@datetime.time'
       - '@marketplace_auction.access_policy'
+  marketplace_auction.readiness:
+    class: Drupal\marketplace_auction\Service\BuyerReadiness
+    arguments: ['@current_user', '@entity_type.manager', '@module_handler', '@datetime.time', '@user.data']

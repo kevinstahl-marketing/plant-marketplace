@@ -23,3 +23,6 @@ services:
   marketplace_order.settlement_report:
     class: Drupal\marketplace_order\Service\SettlementReport
     arguments: ['@database', '@datetime.time', '@config.factory', '@state', '@entity.repository']
+  marketplace_order.reviews:
+    class: Drupal\marketplace_order\Service\Reviews
+    arguments: ['@database', '@current_user', '@entity_type.manager', '@datetime.time']

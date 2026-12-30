@@ -24,7 +24,7 @@ abstract class SaleKernelTestBase extends OrderKernelTestBase {
     foreach (['commerce_payment', 'commerce_payment_method', 'commerce_shipment', 'commerce_shipping_method', 'marketplace_seller', 'marketplace_auction', 'marketplace_auction_settlement', 'marketplace_bid'] as $type) {
       $this->installEntitySchema($type);
     }
-    $this->installSchema('marketplace_order', ['marketplace_order_settlement']);
+    $this->installSchema('marketplace_order', ['marketplace_order_settlement', 'marketplace_review']);
     $this->installSchema('marketplace_finance', ['marketplace_finance_transaction', 'marketplace_finance_payment_snapshot']);
     $sync = new FileStorage(dirname(\Drupal::root()) . '/config/sync');
     foreach ([

@@ -6,3 +6,7 @@ marketplace_order.sales:
   title: 'My sales'
   route_name: marketplace_order.sales
   menu_name: account
+marketplace_order.reviews:
+  title: 'Grower reviews'
+  route_name: marketplace_order.reviews
+  parent: system.admin_reports

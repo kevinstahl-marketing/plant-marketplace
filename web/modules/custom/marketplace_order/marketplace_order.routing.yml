@@ -31,3 +31,46 @@ marketplace_order.sale:
     _custom_access: '\Drupal\marketplace_order\Controller\SellerSalesController::access'
   options:
     no_cache: TRUE
+
+marketplace_order.review:
+  path: '/account/auction-wins/{sale}/review'
+  defaults:
+    _form: '\Drupal\marketplace_order\Form\ReviewForm'
+    _title: 'Review grower'
+  requirements:
+    _user_is_logged_in: 'TRUE'
+    sale: '[1-9]\d*'
+  options:
+    no_cache: TRUE
+
+marketplace_order.report_review:
+  path: '/account/reviews/{review}/report'
+  defaults:
+    _form: '\Drupal\marketplace_order\Form\ReviewDecision'
+    _title: 'Report review'
+  requirements:
+    _user_is_logged_in: 'TRUE'
+    review: '[1-9]\d*'
+  options:
+    no_cache: TRUE
+
+marketplace_order.reviews:
+  path: '/admin/reports/marketplace-reviews'
+  defaults:
+    _controller: '\Drupal\marketplace_order\Controller\ReviewController::queue'
+    _title: 'Grower reviews'
+  requirements:
+    _permission: 'moderate marketplace reviews'
+  options:
+    no_cache: TRUE
+
+marketplace_order.moderate:
+  path: '/admin/reports/marketplace-reviews/{review}'
+  defaults:
+    _form: '\Drupal\marketplace_order\Form\ReviewDecision'
+    _title: 'Moderate review'
+  requirements:
+    _permission: 'moderate marketplace reviews'
+    review: '[1-9]\d*'
+  options:
+    no_cache: TRUE

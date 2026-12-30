@@ -10,3 +10,7 @@ view own marketplace sales:
 
 manage own marketplace sales:
   title: 'Manage sales belonging to own active seller profile'
+
+moderate marketplace reviews:
+  title: 'Publish, hide or reject verified marketplace reviews'
+  restrict access: true

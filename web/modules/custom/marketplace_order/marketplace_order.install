@@ -39,6 +39,27 @@ function marketplace_order_schema(): array {
     ],
   ];
 
+  $number = ['type' => 'int', 'unsigned' => TRUE, 'not null' => TRUE];
+  $schema['marketplace_review'] = [
+    'description' => 'Immutable buyer feedback with separate publication state.',
+    'fields' => [
+      'id' => ['type' => 'serial'] + $number,
+      'order_id' => $number,
+      'buyer' => $number,
+      'profile' => $number,
+      'seller' => $number,
+      'rating' => $number,
+      'body' => ['type' => 'text', 'not null' => TRUE],
+      'created' => $number,
+      'status' => ['type' => 'varchar_ascii', 'length' => 16, 'not null' => TRUE],
+      'reporter' => $number + ['default' => 0],
+      'moderator' => $number + ['default' => 0],
+      'changed' => $number,
+    ],
+    'primary key' => ['id'],
+    'unique keys' => ['sale' => ['order_id']],
+    'indexes' => ['public_reviews' => ['profile', 'seller', 'status', 'id'], 'moderation' => ['status', 'changed']],
+  ];
   return $schema;
 }
 
@@ -58,4 +79,14 @@ function marketplace_order_update_11001(): string {
   }
 
   return 'Installed settlement-to-order mapping table.';
+}
+
+/**
+ * Install verified sale reviews without changing existing orders.
+ */
+function marketplace_order_update_11002(): void {
+  $schema = \Drupal::database()->schema();
+  if (!$schema->tableExists('marketplace_review')) {
+    $schema->createTable('marketplace_review', marketplace_order_schema()['marketplace_review']);
+  }
 }

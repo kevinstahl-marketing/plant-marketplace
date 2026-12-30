@@ -99,6 +99,9 @@ final class GrowerController extends ControllerBase {
       }
       $build['#cache']['contexts'][] = 'user';
     }
+    if (\Drupal::hasService('marketplace_order.reviews')) {
+      $build['reviews'] = \Drupal\marketplace_order\Controller\ReviewController::storefront($seller);
+    }
     return $build;
   }
 

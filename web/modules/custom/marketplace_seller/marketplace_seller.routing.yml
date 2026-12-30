@@ -43,6 +43,7 @@ marketplace_seller.storefront:
     _permission: 'view marketplace sellers'
     _custom_access: '\Drupal\marketplace_seller\Controller\GrowerController::access'
   options:
+    no_cache: TRUE
     parameters:
       marketplace_seller:
         type: entity:marketplace_seller

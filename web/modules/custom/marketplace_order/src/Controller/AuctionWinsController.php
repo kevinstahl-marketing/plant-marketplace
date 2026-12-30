@@ -33,6 +33,8 @@ final class AuctionWinsController extends ControllerBase {
     $rows = [];
     $orders = $this->entityTypeManager()->getStorage('commerce_order')
       ->loadMultiple(array_filter(array_column($wins, 'order_id')));
+    $reviewed = $orders ? \Drupal::database()->select('marketplace_review', 'r')->fields('r', ['order_id'])
+      ->condition('buyer', $account->id())->condition('order_id', array_keys($orders), 'IN')->execute()->fetchCol() : [];
     foreach ($wins as $win) {
       $action = $win->order_id ? $this->t('Order unavailable') : $this->t('Checkout pending');
       $order = $orders[$win->order_id] ?? NULL;
@@ -55,6 +57,9 @@ final class AuctionWinsController extends ControllerBase {
         }
         foreach (\Drupal::moduleHandler()->invokeAll('marketplace_winner_payment_summary', [$order, $account]) as $item) {
           $status[] = $item;
+        }
+        if ($order->getState()->getId() === 'completed' && $shipments && !in_array($order->id(), $reviewed)) {
+          $status[] = Link::createFromRoute($this->t('Review grower'), 'marketplace_order.review', ['sale' => $order->id()]);
         }
         $draft = $order->getState()->getId() === 'draft';
         $url = $draft

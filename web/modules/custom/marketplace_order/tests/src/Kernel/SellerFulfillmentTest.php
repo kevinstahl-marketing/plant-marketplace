@@ -25,6 +25,7 @@ final class SellerFulfillmentTest extends SaleKernelTestBase {
 
   #[\PHPUnit\Framework\Attributes\DataProvider('parcelCases')]
   public function testFulfillment(string $source): void {
+    $this->createUser([], 'reserved_admin');
     [$settlement, $seller, $buyer, $worker] = $this->soldFixture();
     $worker->addRole('marketplace_order_worker');
     $worker->save();
@@ -32,8 +33,17 @@ final class SellerFulfillmentTest extends SaleKernelTestBase {
     $this->config('marketplace_order.settings')->set('store_uuid', $this->store->uuid())->save();
     $order = $this->container->get('marketplace_order.auction_order_manager')->createOrder((int) $settlement->id());
     $id = (int) $order->id();
+    $reviews = $this->container->get('marketplace_order.reviews');
+    $this->setCurrentUser($buyer);
+    try {
+      $reviews->submit($id, 5, 'Unpaid');
+      self::fail('Unfulfilled purchase accepted.');
+    }
+    catch (AccessDeniedHttpException) {
+      $this->setCurrentUser($worker);
+    }
     $sales = $this->container->get('marketplace_order.sales');
-    $other = $this->createUser(['manage own marketplace sales']);
+    $other = $this->createUser(['manage own marketplace sales', 'view marketplace sellers']);
     Seller::create(['name' => 'Other grower', 'user_id' => $other->id(), 'status' => Seller::STATUS_ACTIVE])->save();
     $this->container->get('router.builder')->rebuild();
     $url = Url::fromRoute('marketplace_order.sale', ['sale' => $id]);
@@ -141,6 +151,40 @@ final class SellerFulfillmentTest extends SaleKernelTestBase {
     self::assertFalse($action->getUrl()->access($other));
     $status = $wins->listing()['wins']['#rows'][0][2]['data']['#items'];
     self::assertStringContainsString('UPS TEST1', (string) $status[1]);
+    $profile = $settlement->get('seller_profile_id')->entity;
+    $public = fn () => \Drupal\marketplace_order\Controller\ReviewController::storefront($profile)['list'];
+    self::assertTrue($reviews->submit($id, 4, '<script>plant</script>'));
+    self::assertFalse($reviews->submit($id, 5, 'Overwrite'));
+    self::assertEmpty($public()['#items']);
+    $review = (int) $this->container->get('database')->select('marketplace_review', 'r')->fields('r', ['id'])->execute()->fetchField();
+    foreach ([$seller, $other] as $outsider) {
+      $this->setCurrentUser($outsider);
+      try {
+        $reviews->eligible($id);
+        self::fail('Unrelated account eligible.');
+      }
+      catch (AccessDeniedHttpException) {
+        self::assertFalse(Url::fromRoute('marketplace_order.reviews')->access($outsider));
+      }
+    }
+    $moderator = $this->createUser(['moderate marketplace reviews']);
+    $this->setCurrentUser($moderator);
+    self::assertTrue(Url::fromRoute('marketplace_order.reviews')->access($moderator));
+    $reviews->decide($review, 'published', 'pending');
+    self::assertStringContainsString('4.0/5', (string) $public()['#title']);
+    self::assertCount(1, $public()['#items']);
+    $output = $public();
+    $html = (string) $this->container->get('renderer')->renderRoot($output);
+    self::assertStringContainsString('&lt;script&gt;plant&lt;/script&gt;', $html);
+    self::assertStringNotContainsString($buyer->getEmail(), $html);
+    $this->setCurrentUser($other);
+    $reviews->decide($review, 'reported', 'published');
+    self::assertCount(1, $public()['#items'], 'Reporting cannot remove a verified rating.');
+    $this->setCurrentUser($moderator);
+    $reviews->decide($review, 'hidden', 'reported');
+    self::assertEmpty($public()['#items']);
+    $reviews->decide($review, 'rejected', 'hidden');
+    self::assertEmpty($public()['#items']);
     $this->setCurrentUser($other);
     self::assertSame([], $wins->listing()['wins']['#rows']);
     try {

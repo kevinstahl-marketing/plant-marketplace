@@ -31,6 +31,7 @@ final class BuyerAccountController extends ControllerBase {
       'view.commerce_user_orders.order_page' => [$this->t('Order history'), ['user' => $uid]],
       'commerce_order.address_book.overview' => [$this->t('Shipping and billing addresses'), ['user' => $uid]],
       'marketplace_autopay.enrollment' => [$this->t('Auction payment settings')],
+      'marketplace_notifications.messages' => [$this->t('Messages')],
       'marketplace_notifications.watchlist' => [$this->t('My watchlist')],
       'marketplace_notifications.center' => [$this->t('Notifications')],
       'marketplace_notifications.growers' => [$this->t('Followed growers')],

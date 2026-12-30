@@ -177,6 +177,10 @@ final class AuctionController extends ControllerBase {
     ];
 
     if ($account->isAuthenticated() && $open && (int) $account->id() !== $auction->getSellerId()) {
+      if (\Drupal::hasService('marketplace_notifications.messages') && $account->hasPermission('place marketplace bids')) {
+        $build['contact'] = Link::createFromRoute($this->t('Contact grower'), 'marketplace_notifications.contact',
+          ['auction' => $auction->id()])->toRenderable();
+      }
       $build['readiness'] = Link::createFromRoute($this->t('Check bidding requirements'),
         'marketplace_auction.account', [], ['query' => ['auction' => $auction->id()]])->toRenderable();
       $build['readiness']['#weight'] = -1;

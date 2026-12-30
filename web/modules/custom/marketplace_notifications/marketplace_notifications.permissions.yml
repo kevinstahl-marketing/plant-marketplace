@@ -1,3 +1,6 @@
 retry failed marketplace notices:
   title: 'Requeue failed marketplace notifications'
   restrict access: true
+moderate marketplace conversations:
+  title: 'Read reported marketplace conversations'
+  restrict access: true

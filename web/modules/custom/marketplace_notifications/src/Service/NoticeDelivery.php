@@ -169,6 +169,14 @@ final class NoticeDelivery {
       && !\Drupal::service('marketplace_notifications.subscriptions')->preferences((int) $account->id())['email']) {
       return 'skipped';
     }
+    if ($notice->kind === 'message') {
+      $message = (int) substr(strrchr($notice->event_key, '.'), 1);
+      if (!$this->db->select('marketplace_message', 'm')->fields('m', ['id'])
+        ->condition('id', $message)->condition('recipient', $notice->uid)
+        ->condition('thread', $notice->subject_id)->condition('seen', 0)->execute()->fetchField()) {
+        return 'skipped';
+      }
+    }
     $link = $this->link($notice->kind, (int) $notice->subject_id, $account);
     if (!$link || !$link->access($account)) {
       return 'skipped';
@@ -207,6 +215,18 @@ final class NoticeDelivery {
 
   private function link(string $kind, int $id, AccountInterface $account): ?Url {
     $uid = (int) $account->id();
+    if ($kind === 'message') {
+      $row = $this->db->select('marketplace_thread', 't')->fields('t')
+        ->condition('id', $id)->condition('blocked', 0)->execute()->fetchObject();
+      if (!$row || !in_array($uid, [(int) $row->buyer, (int) $row->seller], TRUE)) {
+        return NULL;
+      }
+      $listing = $this->entities->getStorage('marketplace_auction')->loadUnchanged($row->auction);
+      return $listing && $listing->hasEligibleSeller() && $listing->getSellerId() === (int) $row->seller
+        && (int) $listing->getSellerProfile()->id() === (int) $row->profile
+        && $this->entities->getStorage('user')->loadUnchanged($row->buyer)?->isActive()
+        ? Url::fromRoute('marketplace_notifications.thread', ['thread' => $id]) : NULL;
+    }
     if (in_array($kind, ['ending', 'grower_open'], TRUE)) {
       return \Drupal::service('marketplace_notifications.subscriptions')->destination($kind, $id, $account);
     }

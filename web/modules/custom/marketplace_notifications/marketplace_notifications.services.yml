@@ -8,3 +8,6 @@ services:
   marketplace_notifications.subscriptions:
     class: Drupal\marketplace_notifications\Service\Subscriptions
     arguments: ['@database', '@current_user', '@entity_type.manager', '@datetime.time', '@user.data']
+  marketplace_notifications.messages:
+    class: Drupal\marketplace_notifications\Service\Messages
+    arguments: ['@database', '@current_user', '@entity_type.manager', '@datetime.time', '@flood', '@marketplace_notifications.delivery']

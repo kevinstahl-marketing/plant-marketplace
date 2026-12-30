@@ -50,6 +50,47 @@ final class NoticeDeliveryTest extends SaleKernelTestBase {
       ->orderBy('event_key')->execute()->fetchAllAssoc('event_key');
   }
 
+  public function testOrderConversation(): void {
+    $this->installSchema('marketplace_notifications', ['marketplace_thread', 'marketplace_message']);
+    [$settlement, $seller, $buyer, $worker] = $this->soldFixture();
+    $worker->addRole('marketplace_order_worker');
+    $worker->save();
+    $this->setCurrentUser($worker);
+    $this->container->get('router.builder')->rebuild();
+    $this->config('marketplace_order.settings')->set('store_uuid', $this->store->uuid())->save();
+    $order = $this->container->get('marketplace_order.auction_order_manager')->createOrder((int) $settlement->id());
+    $auction = (int) $settlement->get('auction_id')->target_id;
+    $service = $this->container->get('marketplace_notifications.messages');
+    $this->setCurrentUser($buyer);
+    $send = fn () => $service->submit(0, $auction, 'send', 'Confidential question', bin2hex(random_bytes(16)), []);
+    $id = $send();
+    self::assertEquals($order->id(), $service->conversation($id)->order);
+    self::assertSame($id, $send());
+    $this->config('marketplace_notifications.settings')->set('delivery_enabled', TRUE)->save();
+    $this->container->get('marketplace_notifications.delivery')->dispatch();
+    $sent = array_values(array_filter($this->messages, fn ($mail) => $mail[0] === 'message'));
+    self::assertCount(1, $sent);
+    self::assertSame($seller->getEmail(), $sent[0][1]);
+    self::assertStringNotContainsString('Confidential', json_encode($sent));
+    self::assertStringEndsWith('/account/messages/' . $id, $sent[0][2]['link']);
+    $this->setCurrentUser($worker);
+    foreach ([0, $id] as $target) {
+      try {
+        $service->submit($target, $auction, 'send', 'Forged', bin2hex(random_bytes(16)), []);
+        self::fail('Only sale participants may write.');
+      }
+      catch (AccessDeniedHttpException) {
+        self::assertTrue(TRUE);
+      }
+    }
+    $this->setCurrentUser($buyer);
+    for ($i = 2; $i < 10; $i++) {
+      self::assertSame($id, $send());
+    }
+    $this->expectException(\Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException::class);
+    $send();
+  }
+
   public function testSalesOnlyAfterInstallationAndForCurrentOwners(): void {
     [$settlement, $seller, $buyer, $worker] = $this->soldFixture();
     $worker->addRole('marketplace_order_worker');

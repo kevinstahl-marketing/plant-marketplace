@@ -51,3 +51,56 @@ marketplace_notifications.subscription:
     operation: 'add|remove'
   options:
     no_cache: TRUE
+
+marketplace_notifications.messages:
+  path: '/account/messages'
+  defaults:
+    _controller: '\Drupal\marketplace_notifications\Controller\Inbox::listing'
+    _title: 'Messages'
+  requirements:
+    _user_is_logged_in: 'TRUE'
+  options:
+    no_cache: TRUE
+
+marketplace_notifications.contact:
+  path: '/account/messages/auction/{auction}'
+  defaults:
+    _form: '\Drupal\marketplace_notifications\Form\Conversation'
+    _title: 'Contact grower'
+  requirements:
+    _user_is_logged_in: 'TRUE'
+    auction: '[1-9]\d*'
+  options:
+    no_cache: TRUE
+
+marketplace_notifications.thread:
+  path: '/account/messages/{thread}'
+  defaults:
+    _form: '\Drupal\marketplace_notifications\Form\Conversation'
+    _title: 'Conversation'
+  requirements:
+    _user_is_logged_in: 'TRUE'
+    thread: '[1-9]\d*'
+  options:
+    no_cache: TRUE
+
+marketplace_notifications.reports:
+  path: '/admin/reports/marketplace-conversations'
+  defaults:
+    _controller: '\Drupal\marketplace_notifications\Controller\Inbox::reports'
+    _title: 'Reported conversations'
+  requirements:
+    _permission: 'moderate marketplace conversations'
+  options:
+    no_cache: TRUE
+
+marketplace_notifications.report:
+  path: '/admin/reports/marketplace-conversations/{thread}'
+  defaults:
+    _controller: '\Drupal\marketplace_notifications\Controller\Inbox::report'
+    _title: 'Reported conversation'
+  requirements:
+    _permission: 'moderate marketplace conversations'
+    thread: '[1-9]\d*'
+  options:
+    no_cache: TRUE

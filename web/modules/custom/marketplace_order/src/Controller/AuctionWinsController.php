@@ -22,6 +22,7 @@ final class AuctionWinsController extends ControllerBase {
     $query->leftJoin('marketplace_order_settlement', 'm', 'm.settlement_id = s.id');
     $wins = $query->extend(PagerSelectExtender::class)
       ->fields('a', ['title'])
+      ->fields('s', ['auction_id'])
       ->fields('m', ['order_id'])
       ->condition('s.winner_id', $account->id())
       ->condition('s.outcome', AuctionSettlement::OUTCOME_SOLD)
@@ -38,6 +39,9 @@ final class AuctionWinsController extends ControllerBase {
       $status = [];
       if ($order && $order->bundle() === 'auction_order'
         && (int) $order->getCustomerId() === (int) $account->id()) {
+        if (\Drupal::hasService('marketplace_notifications.messages') && $order->getState()->getId() !== 'canceled') {
+          $status[] = Link::createFromRoute($this->t('Contact grower'), 'marketplace_notifications.contact', ['auction' => $win->auction_id]);
+        }
         $status[] = $order->getState()->getLabel();
         $shipments = $order->hasField('shipments') ? $order->get('shipments')->referencedEntities() : [];
         foreach ($shipments as $shipment) {

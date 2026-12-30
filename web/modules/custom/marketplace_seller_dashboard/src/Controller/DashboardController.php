@@ -44,6 +44,7 @@ final class DashboardController extends ControllerBase {
     $links = [];
     foreach ([
       'marketplace_connect.payments' => $this->t('Payment setup'),
+      'marketplace_notifications.messages' => $this->t('Messages'),
       'marketplace_order.sales' => $this->t('Manage sales and shipments'),
     ] as $route => $label) {
       $url = Url::fromRoute($route);

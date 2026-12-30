@@ -10,3 +10,11 @@ marketplace_notifications.growers:
   title: 'Followed growers'
   route_name: marketplace_notifications.growers
   menu_name: account
+marketplace_notifications.messages:
+  title: 'Messages'
+  route_name: marketplace_notifications.messages
+  menu_name: account
+marketplace_notifications.reports:
+  title: 'Reported conversations'
+  route_name: marketplace_notifications.reports
+  parent: system.admin_reports

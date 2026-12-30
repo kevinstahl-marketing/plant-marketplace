@@ -9,7 +9,41 @@
  * Implements hook_schema().
  */
 function marketplace_notifications_schema(): array {
+  $number = ['type' => 'int', 'unsigned' => TRUE, 'not null' => TRUE];
+  $serial = ['type' => 'serial'] + $number;
   return [
+    'marketplace_thread' => [
+      'description' => 'One conversation per buyer and auction.',
+      'fields' => [
+        'id' => $serial,
+        'auction' => $number,
+        'buyer' => $number,
+        'seller' => $number,
+        'profile' => $number,
+        'updated' => $number,
+        'blocked' => $number + ['default' => 0],
+        'reported' => $number + ['default' => 0],
+      ],
+      'primary key' => ['id'],
+      'unique keys' => ['conversation' => ['buyer', 'auction']],
+      'indexes' => ['inbox' => ['buyer', 'updated'], 'replies' => ['seller', 'updated'], 'reports' => ['reported', 'updated']],
+    ],
+    'marketplace_message' => [
+      'description' => 'Plain text messages and private read state.',
+      'fields' => [
+        'id' => $serial,
+        'thread' => $number,
+        'sender' => $number,
+        'recipient' => $number,
+        'created' => $number,
+        'seen' => $number + ['default' => 0],
+        'body' => ['type' => 'text', 'not null' => TRUE],
+        'nonce' => ['type' => 'varchar_ascii', 'length' => 32, 'not null' => TRUE],
+      ],
+      'primary key' => ['id'],
+      'unique keys' => ['submission' => ['sender', 'nonce']],
+      'indexes' => ['history' => ['thread', 'id'], 'unread' => ['recipient', 'seen', 'thread']],
+    ],
     'marketplace_subscription' => [
       'description' => 'Private auction watches and grower follows.',
       'fields' => [
@@ -102,6 +136,20 @@ function marketplace_notifications_update_11003(): void {
   foreach (['history', 'unread', 'subject'] as $name) {
     if (!$schema->indexExists($table, $name)) {
       $schema->addIndex($table, $name, $tables[$table]['indexes'][$name], $tables[$table]);
+    }
+  }
+  marketplace_notifications_update_11002();
+}
+
+/**
+ * Add private auction conversations and generic message alerts.
+ */
+function marketplace_notifications_update_11004(): void {
+  $schema = \Drupal::database()->schema();
+  $tables = marketplace_notifications_schema();
+  foreach (['marketplace_thread', 'marketplace_message'] as $table) {
+    if (!$schema->tableExists($table)) {
+      $schema->createTable($table, $tables[$table]);
     }
   }
   marketplace_notifications_update_11002();

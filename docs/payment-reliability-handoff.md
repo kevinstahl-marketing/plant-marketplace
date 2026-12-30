@@ -11,6 +11,10 @@ The disposable Chromium and Stripe CLI probe used a validated test key and a loo
 
 This probe exercised Stripe directly. It did not create a Commerce order, determine a marketplace commission or verify Drupal payment placement. The signed inbound events reached the isolated receiver, not the Commerce webhook handler. The separate Drupal baseline passed 5 tests and 287 assertions with 91 deprecations using local Stripe transports. It covered overlapping HTTP return and webhook requests, setup replacement, winner recovery access, a response lost after confirmation, and scheduled reconciliation through dispatch. Complete the next rehearsal below with an interactive hosted session and scoped delivery to the disposable Commerce gateway.
 
+### December 29 application verification
+
+Implementation `5c388ed` passed the complete isolated suite with 191 tests, 4,769 assertions and 100 deprecations. The proxy winner test retains the simulated reconciliation, dispatch and tracking checks and verifies the two buyer actions after shipment. Conversations check the mapped order and winner for closed auction contact. Reviews require an owned completed auction order, retained payment coverage through the fulfillment guard and shipped parcels. Neither feature grants checkout access or initiates payment. These tests use local fixtures. The genuine Stripe objects above remain separate evidence. See [the deployment and regression handoff](CURRENT_STATUS.md#december-29-verification).
+
 ## December 28, 2026 sandbox acceptance
 
 At `701fafb` the disposable Drupal 11.4.14 kernel ran the proxy auction on the isolated PHPUnit database. Two buyers authorized maxima of USD 19 and 40. The lifecycle closed at USD 20 and the order cron hook handed off one win. The fixture advanced the worker clock through the 60 minute review. The retained site stayed on Drupal 11.4.10 with payment routing off and its marketplace gateway disabled. No retained jobs or customer mail ran.

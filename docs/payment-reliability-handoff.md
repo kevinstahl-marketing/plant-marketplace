@@ -1,5 +1,16 @@
 # Auction payment development handoff
 
+## December 29, 2026 sandbox authentication and listener
+
+The disposable Chromium and Stripe CLI probe used a validated test key and a loopback-only receiver. It verified Stripe CLI forwarding signatures and timestamps in memory and matched the test customer and unique fixture metadata. No remote endpoints were changed. The listener was stopped. The test account was `acct_1SrUgdGzePuXAsNn`.
+
+- Hosted setup created a real test Checkout session for `cus_VtzmGQmSYbwb9N`. The hosted page loaded Stripe frames, but even after 45 seconds it exposed the Link email field and no card entry fields. An hCaptcha request was aborted. The session stayed open. The cause of the missing card fields is unconfirmed. Hosted setup, replacement and consent withdrawal in the real Drupal journey remain open.
+- Independent API setup `seti_1UsBnfGzePuXAsNnvxKzgS0K` succeeded. The listener verified `evt_1UsBnfGzePuXAsNnP5CFMiXU`. A second setup with the [Stripe always-authenticate test method](https://docs.stripe.com/testing) returned requires_action. Chromium completed the genuine Stripe test ACS challenge. Retrieval showed `seti_1UsBtLGzePuXAsNnnI3e36uy` succeeded with `pm_1UsBtLGzePuXAsNnRNxLFHVz` attached to the same customer. The listener verified `evt_1UsBtwGzePuXAsNnVmiTv5Hm`.
+- Standalone off-session intent `pi_3UsBuTGzePuXAsNn0IwlTWRu` returned authentication_required and requires_payment_method. After a read confirmed zero received and the expected customer and allocation, an on-session confirmation on that original intent returned requires_action. Chromium completed the test challenge. The listener verified payment_failed `evt_3UsBuTGzePuXAsNn0lhE16zj`, requires_action `evt_3UsBuTGzePuXAsNn0APFLGsP` and succeeded `evt_3UsBuTGzePuXAsNn0MfPgt8o`.
+- Expected and observed USD 26.00 captured, USD 23.00 transferred to `acct_1Uh1ZMGZ6otFM0JJ`, USD 3.00 retained before fees. Charge `ch_3UsBuTGzePuXAsNn0Nnm0JtB`, transfer `tr_3UsBuTGzePuXAsNn0fM57hAM`, balance transaction `txn_3UsBuTGzePuXAsNn0Xc4hyYV`. Actual fee USD 1.44. A fresh read returned exactly one successful charge with one transfer and no charge for the initial authentication failure.
+
+This probe exercised Stripe directly. It did not create a Commerce order, determine a marketplace commission or verify Drupal payment placement. The signed inbound events reached the isolated receiver, not the Commerce webhook handler. The separate Drupal baseline passed 5 tests and 287 assertions with 91 deprecations using local Stripe transports. It covered overlapping HTTP return and webhook requests, setup replacement, winner recovery access, a response lost after confirmation, and scheduled reconciliation through dispatch. Complete the next rehearsal below with an interactive hosted session and scoped delivery to the disposable Commerce gateway.
+
 ## December 28, 2026 sandbox acceptance
 
 At `701fafb` the disposable Drupal 11.4.14 kernel ran the proxy auction on the isolated PHPUnit database. Two buyers authorized maxima of USD 19 and 40. The lifecycle closed at USD 20 and the order cron hook handed off one win. The fixture advanced the worker clock through the 60 minute review. The retained site stayed on Drupal 11.4.10 with payment routing off and its marketplace gateway disabled. No retained jobs or customer mail ran.

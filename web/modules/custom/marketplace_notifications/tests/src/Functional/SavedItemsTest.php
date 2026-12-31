@@ -62,7 +62,7 @@ final class SavedItemsTest extends BrowserTestBase {
     $cron();
     $this->drupalGet('account/notifications');
     $assert->pageTextContains('2 unread notifications');
-    $assert->linkExists('An auction on your watchlist ends soon');
+    $assert->linkExists('An auction you watch or bid on ends soon');
     $assert->linkExists('A grower you follow has new auctions');
     $assert->responseNotContains('event_key');
     $this->submitForm([], 'Mark read');
@@ -72,7 +72,7 @@ final class SavedItemsTest extends BrowserTestBase {
     self::assertEquals(2, $db->select('marketplace_notice', 'n')->condition('uid', $buyer->id())->condition('status', 'pending')->countQuery()->execute()->fetchField());
     $this->clickLink('Notification preferences');
     $this->submitForm(['ending' => FALSE], 'Save preferences');
-    $assert->linkNotExists('An auction on your watchlist ends soon');
+    $assert->linkNotExists('An auction you watch or bid on ends soon');
     $this->drupalLogin($other);
     $this->drupalGet('account/notifications');
     $assert->pageTextContains('You have no notifications yet.');

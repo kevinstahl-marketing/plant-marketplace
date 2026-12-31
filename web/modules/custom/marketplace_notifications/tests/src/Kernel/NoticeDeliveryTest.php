@@ -237,6 +237,44 @@ final class NoticeDeliveryTest extends SaleKernelTestBase {
     self::assertStringContainsString('/auctions/' . $auctions['valid']->id(), $alerts[0][2]['link']);
   }
 
+  public function testBidderRemindersAndSellerOutcomes(): void {
+    $this->installSaleSchema();
+    $this->container->get('router.builder')->rebuild();
+    $owner = $this->createUser(['view marketplace auctions', 'edit own marketplace auctions']);
+    $seller = Seller::create(['name' => 'Garden', 'user_id' => $owner->id(), 'status' => Seller::STATUS_ACTIVE]);
+    $seller->save();
+    $buyer = $this->createUser(['place marketplace bids', 'view marketplace auctions']);
+    $this->setCurrentUser($buyer);
+    $base = [
+      'title' => 'Test lot', 'seller_id' => $owner->id(), 'seller_profile_id' => $seller->id(),
+      'status' => 'open', 'starting_price' => 1000, 'bid_increment' => 100,
+      'starts_at' => time() - 600, 'ends_at' => time() + 1200, 'bidding_mode' => 'direct',
+    ];
+    $create = function (array $data) {
+      $lot = \Drupal\marketplace_auction\Entity\Auction::create($data);
+      $lot->save();
+      return $lot;
+    };
+    $lot = $create($base);
+    $this->container->get('marketplace_auction.bid_manager')->placeBid((int) $lot->id(), (int) $buyer->id(), 1000);
+    $expired = $create(['ends_at' => time() - 5] + $base);
+    $this->container->get('marketplace_auction.lifecycle')->processAuction((int) $expired->id());
+    $cancel = $create($base);
+    $cancel->set('status', 'cancelled')->save();
+    $sub = $this->container->get('marketplace_notifications.subscriptions');
+    $sub->setPreferences(['email' => TRUE, 'ending' => TRUE]);
+    $sub->collect($this->container->get('marketplace_notifications.delivery'));
+    $sub->change('watch', (int) $lot->id(), TRUE);
+    $sub->collect($this->container->get('marketplace_notifications.delivery'));
+    $this->config('marketplace_notifications.settings')->set('delivery_enabled', TRUE)->save();
+    $this->container->get('marketplace_notifications.delivery')->dispatch();
+    foreach (['ending' => $buyer, 'unsold' => $owner, 'cancelled' => $owner] as $kind => $recipient) {
+      $sent = array_values(array_filter($this->messages, fn ($item) => $item[0] === $kind));
+      self::assertCount(1, $sent, $kind);
+      self::assertSame($recipient->getEmail(), $sent[0][1]);
+    }
+  }
+
   public function testBoundedRetryAndAmbiguousDelivery(): void {
     $this->installSaleSchema();
     $this->container->get('router.builder')->rebuild();

@@ -17,3 +17,9 @@ marketplace_notifications.settings:
           body:
             type: text
             label: 'Message before account link'
+    payment_reminder_hours:
+      type: integer
+      label: 'Hours after payment action notice before a single reminder (0 disables)'
+    shipment_reminder_hours:
+      type: integer
+      label: 'Hours after fulfillment notice before a single reminder (0 disables)'

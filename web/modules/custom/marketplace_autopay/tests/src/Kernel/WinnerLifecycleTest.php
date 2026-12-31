@@ -235,7 +235,7 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     $enroll = $this->container->get('marketplace_autopay.enrollment');
     $bids = $this->container->get('marketplace_auction.bid_manager');
     foreach ([1900, $mode === 'proxy' ? 4000 : 2000] as $maximum) {
-      $buyer = $this->createUser(['place marketplace bids', 'access checkout', 'view own commerce_order']);
+      $buyer = $this->createUser(['place marketplace bids', 'access checkout', 'view own commerce_order', 'view marketplace auctions']);
       $this->setCurrentUser($buyer);
       $this->buyer = (int) $buyer->id();
       $profile = Profile::create(['type' => 'customer', 'uid' => $this->buyer, 'address' => [
@@ -305,6 +305,8 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     self::assertSame($buyer, $sent['won'][0][0]);
     self::assertSame($seller, $sent['sold'][0][0]);
     self::assertCount(2, $sent['bid_accepted']);
+    self::assertCount(1, $sent['lost']);
+    self::assertNotSame($buyer, $sent['lost'][0][0]);
     $this->now += 3600;
     $cron();
     self::assertSame('paid', $this->job()['status']);
@@ -324,6 +326,13 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     self::assertSame($seller, $sent['fulfill'][0][0]);
     self::assertStringContainsString('/seller/sales/' . $this->orderId, $sent['fulfill'][0][1]);
     self::assertCount(3, $this->posts);
+    self::assertArrayNotHasKey('shipment_reminder', $sent);
+    $this->config('marketplace_notifications.settings')->set('shipment_reminder_hours', 2)->save();
+    $this->now += 7200;
+    $cron();
+    $cron();
+    self::assertCount(1, $sent['shipment_reminder']);
+    self::assertSame($seller, $sent['shipment_reminder'][0][0]);
     $order = Order::load($this->orderId);
     $account = Seller::load($this->seller)->get('user_id')->entity;
     $this->setCurrentUser($account);
@@ -571,6 +580,16 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     self::assertSame($outcome !== 'authentication_required' ? 'declined' : $outcome, $this->job()['reason']);
     self::assertContains($outcome !== 'authentication_required' ? 'payment_required' : 'authenticate', $this->notices());
     self::assertNotContains('fulfill', $this->notices());
+    $before = $this->posts;
+    $this->config('marketplace_notifications.settings')->set('payment_reminder_hours', 2)->save();
+    $delivery = $this->container->get('marketplace_notifications.delivery');
+    $delivery->collectSales();
+    self::assertNotContains('payment_reminder', $this->notices());
+    $this->now += 7200;
+    $delivery->collectSales();
+    $delivery->collectSales();
+    self::assertSame(1, array_count_values($this->notices())['payment_reminder']);
+    self::assertSame($before, $this->posts);
     $order = Order::load($this->orderId);
     $gateway = PaymentGateway::load('fixture')->getPlugin();
     self::assertSame('pi_winner', $gateway->createPaymentIntent($order)->id);

@@ -17,7 +17,7 @@ final class Preferences extends FormBase {
     $options = \Drupal::service('marketplace_notifications.subscriptions')->preferences((int) $this->currentUser()->id());
     $form['info'] = ['#plain_text' => $this->t('These settings affect optional updates. Bid, payment and shipment notices stay enabled.')];
     foreach ([
-      'ending' => $this->t('Remind me during the last hour of watched auctions'),
+      'ending' => $this->t('Remind me during the last hour of auctions I watch or bid on'),
       'grower_open' => $this->t('Show new auctions from growers I follow'),
       'email' => $this->t('Also email me these updates when email delivery is available'),
     ] as $key => $label) {

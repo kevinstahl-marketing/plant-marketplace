@@ -154,3 +154,20 @@ function marketplace_notifications_update_11004(): void {
   }
   marketplace_notifications_update_11002();
 }
+
+/**
+ * Preserve template edits and keep timed reminders disabled on upgrade.
+ */
+function marketplace_notifications_update_11005(): void {
+  marketplace_notifications_update_11002();
+  $config = \Drupal::configFactory()->getEditable('marketplace_notifications.settings');
+  if ($config->get('templates.ending.subject') === 'An auction on your watchlist ends soon') {
+    $config->set('templates.ending.subject', 'An auction you watch or bid on ends soon');
+  }
+  foreach (['payment_reminder_hours', 'shipment_reminder_hours'] as $key) {
+    if ($config->get($key) === NULL) {
+      $config->set($key, 0);
+    }
+  }
+  $config->save();
+}

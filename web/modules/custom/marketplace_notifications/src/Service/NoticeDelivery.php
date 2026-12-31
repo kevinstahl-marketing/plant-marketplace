@@ -84,12 +84,14 @@ final class NoticeDelivery {
         $action = $this->paymentAction($id);
         if ($action && $order->getState()->getId() === 'draft' && !$order->isPaid()) {
           $this->record($action, $id, (int) $row->winner_id);
+          $this->remind('payment_reminder', $action, $id, (int) $row->winner_id);
         }
         if (in_array($order->getState()->getId(), ['fulfillment', 'completed'], TRUE) && FulfillmentGuard::paid($order)) {
           $this->record('paid', $id, (int) $row->winner_id);
         }
         if ($order->getState()->getId() === 'fulfillment' && FulfillmentGuard::paid($order)) {
           $this->record('fulfill', $id, (int) $row->user_id);
+          $this->remind('shipment_reminder', 'fulfill', $id, (int) $row->user_id);
         }
         if ($order && $this->shipped($order)) {
           $this->record('shipped', $id, (int) $row->winner_id);
@@ -102,6 +104,23 @@ final class NoticeDelivery {
       }
     }
     $this->state->set('marketplace_notifications.cursor', count($rows) === 25 ? $cursor : 0);
+  }
+
+  private function reminderDue(string $kind, string $initial, int $id, int $uid): bool {
+    $hours = (int) $this->config->get('marketplace_notifications.settings')->get($kind . '_hours');
+    if ($hours < 1) {
+      return FALSE;
+    }
+    return (bool) $this->db->select('marketplace_notice', 'n')->fields('n', ['created'])
+      ->condition('event_key', implode('.', [$initial, $id, $uid, 0]))
+      ->condition('created', 0, '>')->condition('created', $this->time->getCurrentTime() - 3600 * $hours, '<=')
+      ->execute()->fetchField();
+  }
+
+  private function remind(string $kind, string $initial, int $id, int $uid): void {
+    if ($this->reminderDue($kind, $initial, $id, $uid)) {
+      $this->record($kind, $id, $uid);
+    }
   }
 
   private function paymentAction(int $id): ?string {
@@ -250,6 +269,26 @@ final class NoticeDelivery {
       return $kind === 'approved' ? Url::fromRoute('marketplace_seller.profile')
         : Url::fromRoute('entity.user.canonical', ['user' => $uid]);
     }
+    if (in_array($kind, ['lost', 'unsold', 'cancelled'], TRUE)) {
+      $auction = $this->entities->getStorage('marketplace_auction')->loadUnchanged($id);
+      if (!$auction || !$auction->access('view', $account)) {
+        return NULL;
+      }
+      if ($kind === 'lost') {
+        $q = $this->db->select('marketplace_subscription', 'b');
+        $q->join('marketplace_auction_settlement', 'r', 'r.auction_id = b.target AND r.winner_id <> b.uid');
+        return $q->fields('b', ['target'])->condition('b.target', $id)->condition('b.uid', $uid)
+          ->condition('b.kind', 'bidder')->condition('r.outcome', AuctionSettlement::OUTCOME_SOLD)->execute()->fetchField()
+          ? Url::fromRoute('marketplace_auction.my_bids') : NULL;
+      }
+      if ($auction->getSellerId() !== $uid || !$auction->access('manage', $account)) {
+        return NULL;
+      }
+      $valid = $kind === 'cancelled' ? $auction->get('status')->value === Auction::STATUS_CANCELLED
+        : $this->db->select('marketplace_auction_settlement', 's')->fields('s', ['id'])
+          ->condition('auction_id', $id)->condition('outcome', AuctionSettlement::OUTCOME_UNSOLD)->execute()->fetchField();
+      return $valid ? Url::fromRoute('marketplace_auction.detail', ['marketplace_auction' => $id]) : NULL;
+    }
     if (in_array($kind, ['scheduled', 'published', 'outbid', 'outbid_at_entry', 'bid_accepted'], TRUE)) {
       $auction = $this->entities->getStorage('marketplace_auction')->load($id);
       if (!$auction) {
@@ -280,6 +319,19 @@ final class NoticeDelivery {
     $order = $this->entities->getStorage('commerce_order')->load($id);
     if (!$order || $order->bundle() !== 'auction_order' || $order->getState()->getId() === 'canceled') {
       return NULL;
+    }
+    if ($kind === 'shipment_reminder') {
+      if (!$this->reminderDue($kind, 'fulfill', $id, $uid)) {
+        return NULL;
+      }
+      $kind = 'fulfill';
+    }
+    if ($kind === 'payment_reminder') {
+      $action = $this->paymentAction($id);
+      if (!$action || !$this->reminderDue($kind, $action, $id, $uid)) {
+        return NULL;
+      }
+      $kind = $action;
     }
     if (in_array($kind, ['sold', 'fulfill'], TRUE)) {
       if (!$this->sales->owns($account, $id) || ($kind === 'fulfill' &&

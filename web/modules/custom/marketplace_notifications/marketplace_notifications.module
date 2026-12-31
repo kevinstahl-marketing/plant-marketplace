@@ -29,6 +29,10 @@ function marketplace_notifications_marketplace_seller_insert(Seller $seller): vo
  */
 function marketplace_notifications_marketplace_bid_accepted(int $auction, int $bidder, int $sequence, bool $leading): void {
   $delivery = \Drupal::service('marketplace_notifications.delivery');
+  // Include immediate proxy losers, who may never own a public bid row.
+  \Drupal::database()->merge('marketplace_subscription')
+    ->insertFields(['since' => \Drupal::time()->getCurrentTime()])
+    ->keys(['kind' => 'bidder', 'target' => $auction, 'uid' => $bidder])->execute();
   $delivery->record('bid_accepted', $auction, $bidder, $sequence);
   if (!$leading) {
     $delivery->record('outbid_at_entry', $auction, $bidder, $sequence);
@@ -80,6 +84,9 @@ function marketplace_notifications_marketplace_auction_insert(Auction $auction):
 function marketplace_notifications_marketplace_auction_update(Auction $auction): void {
   $old = $auction->getOriginal();
   $status = $auction->get('status')->value;
+  if ($old && $status === Auction::STATUS_CANCELLED && $old->get('status')->value !== $status) {
+    \Drupal::service('marketplace_notifications.delivery')->record('cancelled', (int) $auction->id(), $auction->getSellerId());
+  }
   if (!$old || !in_array($status, [Auction::STATUS_SCHEDULED, Auction::STATUS_OPEN], TRUE)) {
     return;
   }
@@ -101,4 +108,13 @@ function marketplace_notifications_mail(string $key, array &$message, array $par
   $message['subject'] = $params['subject'];
   $message['body'][] = $params['body'];
   $message['body'][] = $params['link'];
+}
+
+/**
+ * Implements hook_ENTITY_TYPE_insert() for new unsold settlements.
+ */
+function marketplace_notifications_marketplace_auction_settlement_insert(\Drupal\marketplace_auction\Entity\AuctionSettlement $settlement): void {
+  if (!$settlement->isSold() && ($auction = $settlement->get('auction_id')->entity)) {
+    \Drupal::service('marketplace_notifications.delivery')->record('unsold', (int) $auction->id(), $auction->getSellerId());
+  }
 }

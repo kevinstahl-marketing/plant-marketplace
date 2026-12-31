@@ -118,6 +118,14 @@ final class Subscriptions {
    */
   public function collect(NoticeDelivery $delivery): void {
     $now = $this->time->getCurrentTime();
+    $losses = $this->db->select('marketplace_subscription', 'b');
+    $losses->join('marketplace_auction_settlement', 'r', 'r.auction_id = b.target AND r.winner_id <> b.uid');
+    $losses->leftJoin('marketplace_notice', 'n', "n.kind = 'lost' AND n.uid = b.uid AND n.subject_id = b.target");
+    $rows = $losses->fields('b', ['target', 'uid'])->condition('b.kind', 'bidder')
+      ->condition('r.outcome', 'sold')->isNull('n.uid')->orderBy('b.target')->orderBy('b.uid')->range(0, 100)->execute();
+    foreach ($rows as $row) {
+      $delivery->record('lost', (int) $row->target, (int) $row->uid);
+    }
     foreach (['watch' => 'ending', 'follow' => 'grower_open'] as $kind => $event) {
       $q = $this->db->select('marketplace_subscription', 's');
       $q->join('marketplace_auction', 'a', $kind === 'watch' ? 'a.id = s.target' : 'a.seller_profile_id = s.target');
@@ -126,7 +134,7 @@ final class Subscriptions {
         [':module' => 'marketplace_notifications', ':setting' => 'mute_' . $event]);
       $q->isNull('mute.uid');
       $q->condition('g.status', 'active')->condition('a.status', Auction::STATUS_OPEN)
-        ->condition('a.starts_at', $now, '<=')->condition('a.ends_at', $now, '>')->condition('s.kind', $kind);
+        ->condition('a.starts_at', $now, '<=')->condition('a.ends_at', $now, '>')->condition('s.kind', $kind === 'watch' ? ['watch', 'bidder'] : ['follow'], 'IN');
       $join = 'n.uid = s.uid AND n.subject_id = s.target AND n.kind = :event';
       if ($kind === 'watch') {
         $q->condition('a.ends_at', $now + 3600, '<=')->fields('a', ['ends_at'])->orderBy('a.ends_at');
@@ -150,7 +158,7 @@ final class Subscriptions {
       return NULL;
     }
     $since = $this->db->select('marketplace_subscription', 's')->fields('s', ['since'])
-      ->condition('kind', $kind)->condition('target', $target)->condition('uid', $account->id())->execute()->fetchField();
+      ->condition('kind', $kind === 'watch' ? ['watch', 'bidder'] : ['follow'], 'IN')->condition('target', $target)->condition('uid', $account->id())->execute()->fetchField();
     if ($since === FALSE) {
       return NULL;
     }

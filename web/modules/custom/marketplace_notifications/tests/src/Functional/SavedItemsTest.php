@@ -14,10 +14,11 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[RunTestsInSeparateProcesses]
 final class SavedItemsTest extends BrowserTestBase {
 
-  protected static $modules = ['marketplace_notifications'];
+  protected static $modules = ['marketplace_notifications', 'block'];
   protected $defaultTheme = 'stark';
 
   public function testPrivateSubscriptionsAndInbox(): void {
+    $this->drupalPlaceBlock('system_menu_block:account');
     $owner = $this->drupalCreateUser();
     $permissions = ['view marketplace auctions', 'view marketplace sellers'];
     $buyer = $this->drupalCreateUser($permissions);
@@ -62,6 +63,7 @@ final class SavedItemsTest extends BrowserTestBase {
     $cron();
     $this->drupalGet('account/notifications');
     $assert->pageTextContains('2 unread notifications');
+    $assert->linkExists('Notifications (2 unread)');
     $assert->linkExists('An auction you watch or bid on ends soon');
     $assert->linkExists('A grower you follow has new auctions');
     $assert->responseNotContains('event_key');
@@ -76,6 +78,7 @@ final class SavedItemsTest extends BrowserTestBase {
     $this->drupalLogin($other);
     $this->drupalGet('account/notifications');
     $assert->pageTextContains('You have no notifications yet.');
+    $assert->linkExists('Notifications (0 unread)');
     $this->drupalGet('account/watchlist');
     $assert->linkNotExists('Alpine orchid');
     $this->drupalGet("account/saved/watch/$id/remove");

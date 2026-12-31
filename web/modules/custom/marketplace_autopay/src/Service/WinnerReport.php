@@ -28,7 +28,7 @@ final class WinnerReport {
     private readonly QueueFactory $queues,
   ) {}
 
-  public function status(?int $orderId = NULL): array {
+  public function status(?int $orderId = NULL, ?string $stage = NULL, bool $paginate = FALSE): array {
     $db = $this->database;
     $now = $this->time->getCurrentTime();
     $settings = $this->config->get('marketplace_autopay.settings');
@@ -63,8 +63,14 @@ final class WinnerReport {
       $jobs->condition($jobs->orConditionGroup()->condition('r.status', 'paid', '<>')
         ->isNull('s.reconciliation_status')->condition('s.reconciliation_status', 'matched', '<>'));
     }
-    $rows = $jobs->orderBy('r.due')->orderBy('r.order_id')->range(0, 25)->execute()->fetchAll(\PDO::FETCH_ASSOC);
+    if ($stage !== NULL) {
+      $jobs->condition('r.status', $stage);
+    }
+    $jobs->orderBy('r.due')->orderBy('r.order_id');
+    $page = $paginate ? $jobs->extend(\Drupal\Core\Database\Query\PagerSelectExtender::class)->limit(25) : $jobs->range(0, 25);
+    $rows = $page->execute()->fetchAll(\PDO::FETCH_ASSOC);
     foreach ($rows as &$row) {
+      $row['unchanged_seconds'] = $row['changed'] ? max(0, $now - (int) $row['changed']) : NULL;
       $row['next_action'] = match ($row['status']) {
         'confirming' => 'retrieve_only',
         'manual' => $row['reservation'] === 'preparing' ? 'inspect_reservation' : 'buyer_checkout',
@@ -93,6 +99,11 @@ final class WinnerReport {
         'pending_due' => (int) $db->select('marketplace_notice', 'n')
           ->condition('status', 'pending')->condition('available', $now, '<=')
           ->countQuery()->execute()->fetchField(),
+        'oldest_due' => $db->select('marketplace_notice', 'n')->fields('n', ['available'])
+          ->condition('status', 'pending')->condition('available', $now, '<=')
+          ->orderBy('available')->range(0, 1)->execute()->fetchField() ?: NULL,
+        'urgent_due' => (int) $db->select('marketplace_notice', 'n')->condition('status', 'pending')
+          ->condition('priority', 1)->condition('available', $now, '<=')->countQuery()->execute()->fetchField(),
         'oldest_sending' => $db->select('marketplace_notice', 'n')->fields('n', ['available'])
           ->condition('status', 'sending')->orderBy('available')->range(0, 1)->execute()->fetchField() ?: NULL,
       ];

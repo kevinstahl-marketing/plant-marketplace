@@ -50,7 +50,7 @@ final class EnrollmentFlowTest extends BrowserTestBase {
     $db = $this->container->get('database');
     $row = [
       'order_id' => 42, 'settlement_id' => 51, 'terms_id' => 61, 'window_minutes' => 60,
-      'status' => 'confirming', 'reason' => 'unknown_outcome', 'due' => 0, 'intent_id' => 'pi_private',
+      'changed' => time() - 86400, 'status' => 'confirming', 'reason' => 'unknown_outcome', 'due' => 0, 'intent_id' => 'pi_private',
     ];
     $db->insert('marketplace_autopay_review')->fields($row)->execute();
     Seller::create(['name' => 'Test nursery', 'user_id' => $operator->id(), 'status' => Seller::STATUS_ACTIVE])->save();
@@ -67,6 +67,12 @@ final class EnrollmentFlowTest extends BrowserTestBase {
     $assert->pageTextContains('Reconciliation queue items');
     $assert->pageTextContains('Active sellers without a linked test account');
     self::assertSame(1, $queue->numberOfItems());
+    $assert->pageTextContains('retrieve_only');
+    $assert->pageTextContains('1 day');
+    $assert->linkNotExists('Moderate grower reviews');
+    $this->drupalGet($path, ['query' => ['stage' => 'manual']]);
+    $assert->pageTextContains('No outstanding winner jobs.');
+    $this->drupalGet($path, ['query' => ['stage' => 'confirming']]);
     $assert->pageTextContains('retrieve_only');
     $assert->responseNotContains('pi_private');
     $after = $db->select('marketplace_autopay_review', 'r')->fields('r')->execute()->fetchAssoc();

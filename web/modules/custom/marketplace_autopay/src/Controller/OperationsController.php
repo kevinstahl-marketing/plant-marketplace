@@ -14,7 +14,8 @@ use Drupal\Core\Url;
 final class OperationsController extends ControllerBase {
 
   public function overview(): array {
-    $report = \Drupal::service('marketplace_autopay.winner_report')->status();
+    $stage = \Drupal::request()->query->get('stage');
+    $report = \Drupal::service('marketplace_autopay.winner_report')->status(NULL, $stage, TRUE);
     $sales = \Drupal::service('marketplace_order.settlement_report')->status();
     $flag = fn ($value) => $value ? $this->t('Enabled') : $this->t('Disabled');
     $date = fn ($time) => $time ? \Drupal::service('date.formatter')->format((int) $time, 'short') : $this->t('None recorded');
@@ -58,10 +59,16 @@ final class OperationsController extends ControllerBase {
       '#rows' => array_map(static fn (array $row) => array_values($row), $report['counts']),
       '#empty' => $this->t('No winner jobs recorded.'),
     ];
+    $filters = [Link::createFromRoute($this->t('All unresolved stages'), 'marketplace_autopay.operations')];
+    foreach (array_unique(array_column($report['counts'], 'status')) as $status) {
+      $filters[] = $stage === $status ? $status : Link::createFromRoute($status, 'marketplace_autopay.operations', [],
+        ['query' => ['stage' => $status]]);
+    }
+    $build['filters'] = ['#theme' => 'item_list', '#title' => $this->t('Filter unresolved orders'), '#items' => $filters];
     $build['jobs'] = [
-      '#type' => 'table', '#caption' => $this->t('First 25 unresolved orders'),
+      '#type' => 'table', '#caption' => $this->t('Unresolved orders'),
       '#header' => [$this->t('Order'), $this->t('Stage'), $this->t('Reason'), $this->t('Next action'),
-        $this->t('Next worker check'), $this->t('Retries'), $this->t('Reconciliation')],
+        $this->t('Next worker check'), $this->t('Time since last change'), $this->t('Retries'), $this->t('Reconciliation')],
       '#empty' => $this->t('No outstanding winner jobs.'),
       '#rows' => [],
     ];
@@ -70,9 +77,11 @@ final class OperationsController extends ControllerBase {
       $build['jobs']['#rows'][] = [
         $row['order_id'], $row['status'], $row['reason'], $row['next_action'],
         $scheduled ? ($row['worker_due'] ? $this->t('Due') : $date($row['due'])) : '—',
+        $row['unchanged_seconds'] === NULL ? '—' : \Drupal::service('date.formatter')->formatInterval($row['unchanged_seconds']),
         $row['retries'], $row['reconciliation'] ?: '—',
       ];
     }
+    $build['pager'] = ['#type' => 'pager'];
     if ($report['notifications']) {
       $counts = $report['notifications']['counts'];
       $build['notices'] = [
@@ -81,6 +90,8 @@ final class OperationsController extends ControllerBase {
           [$this->t('External delivery'), $flag($report['notifications']['delivery_enabled'])],
           [$this->t('Pending'), $counts['pending'] ?? 0],
           [$this->t('Pending and due'), $report['notifications']['pending_due']],
+          [$this->t('Urgent notices due'), $report['notifications']['urgent_due']],
+          [$this->t('Oldest pending deadline'), $date($report['notifications']['oldest_due'])],
           [$this->t('Oldest delivery still in progress'), $date($report['notifications']['oldest_sending'])],
           [$this->t('Delivery failures'), $counts['failed'] ?? 0],
           [$this->t('Uncertain delivery'), $counts['review'] ?? 0],
@@ -90,6 +101,8 @@ final class OperationsController extends ControllerBase {
     }
     $links = [];
     foreach ([
+      'marketplace_notifications.reports' => $this->t('Reported conversations'),
+      'marketplace_order.reviews' => $this->t('Moderate grower reviews'),
       'entity.commerce_order.collection' => $this->t('Manage orders'),
       'marketplace_finance.overview' => $this->t('Review marketplace finances'),
     ] as $route => $label) {

@@ -1,5 +1,6 @@
 marketplace_notifications.center:
   title: 'Notifications'
+  class: Drupal\marketplace_notifications\Plugin\Menu\NotificationLink
   route_name: marketplace_notifications.center
   menu_name: account
 marketplace_notifications.watchlist:

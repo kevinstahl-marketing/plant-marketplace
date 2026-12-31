@@ -53,6 +53,7 @@ final class AuctionCreateForm extends FormBase {
       '#maxlength' => 255,
     ];
 
+    $form['plant'] = \Drupal\marketplace_auction\PlantDetails::form();
     $form['description'] = [
       '#type' => 'textarea',
       '#title' => $this->t('Description'),
@@ -242,6 +243,7 @@ final class AuctionCreateForm extends FormBase {
           $specification,
           (string) $form_state->getValue('bidding_mode'),
           $publish,
+          $form_state->getValue('plant', []),
         );
     }
     catch (\DomainException $exception) {

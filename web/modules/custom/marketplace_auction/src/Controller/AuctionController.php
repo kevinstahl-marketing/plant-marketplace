@@ -77,6 +77,12 @@ final class AuctionController extends ControllerBase {
       '#items' => [$this->t('Bid increment USD @amount', ['@amount' => number_format($auction->get('bid_increment')->value / 100, 2)])],
     ];
 
+    foreach (\Drupal\marketplace_auction\PlantDetails::FIELDS as $field => $label) {
+      if (!$auction->get($field)->isEmpty()) {
+        $build['details']['#items'][] = $this->t('@label · @value', ['@label' => $label, '@value' => $auction->get($field)->value]);
+      }
+    }
+
     if (!$auction->get('flat_shipping_cents')->isEmpty()) {
       $cents = (int) $auction->get('flat_shipping_cents')->value;
       $build['details']['#items'][] = $this->t('Flat shipping USD @amount', [

@@ -139,6 +139,7 @@ final class AuctionManagementManager {
     int $bidIncrement,
     ?ShippingSpecification $shipping = NULL,
     ?string $biddingMode = NULL,
+    ?array $details = NULL,
   ): Auction {
 
     $title = trim($title);
@@ -168,6 +169,7 @@ final class AuctionManagementManager {
         $bidIncrement,
         $shipping,
         $biddingMode,
+        $details,
       ): void {
 
         $status = $auction->get('status')->value;
@@ -231,6 +233,11 @@ final class AuctionManagementManager {
           }
         }
 
+        if ($details !== NULL) {
+          foreach (\Drupal\marketplace_auction\PlantDetails::values($details) as $field => $value) {
+            $auction->set($field, $value);
+          }
+        }
         $auction->set('title', $title);
         $auction->set('description', $description);
         $auction->set('starting_price', $startingPrice);

@@ -17,6 +17,54 @@ final class LiveAuctionTest extends BrowserTestBase {
   protected static $modules = ['marketplace_auction'];
   protected $defaultTheme = 'stark';
 
+  public function testDiscovery(): void {
+    $owner = $this->drupalCreateUser();
+    $seller = Seller::create(['name' => 'Garden', 'user_id' => $owner->id(), 'status' => Seller::STATUS_ACTIVE]);
+    $seller->save();
+    $permissions = ['view marketplace auctions', 'place marketplace bids'];
+    $buyer = $this->drupalCreateUser($permissions);
+    $other = $this->drupalCreateUser($permissions);
+    $auction = Auction::create([
+      'title' => 'Specimen', 'cultivar' => 'Blue Hill', 'plant_form' => 'Rooted cutting', 'plant_category' => 'Tropicals', 'seller_id' => $owner->id(), 'seller_profile_id' => $seller->id(),
+      'status' => 'open', 'starting_price' => 1000, 'bid_increment' => 100, 'bidding_mode' => 'proxy',
+      'starts_at' => time() - 60, 'ends_at' => time() + 90, 'soft_close_window' => 120, 'soft_close_extension' => 180,
+    ]);
+    $auction->save();
+    $draft = $auction->createDuplicate();
+    $draft->set('status', 'draft')->save();
+    $id = $auction->id();
+    $assert = $this->assertSession();
+    $draft->set('title', 'Hidden garden')->save();
+    $second = $auction->createDuplicate();
+    $second->set('title', 'Sapling')->set('cultivar', 'Early')->set('starting_price', 1501)
+      ->set('plant_form', 'Seedling')->set('description', ['value' => 'Bright flowers', 'format' => 'plain_text'])->save();
+    $this->drupalLogin($buyer);
+    $this->drupalGet('auctions');
+    $assert->linkExists('Specimen');
+    $assert->linkExists('Sapling');
+    $assert->linkNotExists('Hidden garden');
+    $this->submitForm(['search' => 'Blue Hill', 'plant_form' => 'Rooted cutting', 'max' => '10.00'], 'Find auctions');
+    $assert->linkExists('Specimen');
+    $assert->linkNotExists('Sapling');
+    $assert->fieldValueEquals('search', 'Blue Hill');
+    $this->clickLink('Clear filters');
+    $assert->linkExists('Sapling');
+    $this->drupalGet('auctions', ['query' => ['search' => 'flowers', 'grower' => 'Garden', 'min' => '15.01', 'bids' => 'no']]);
+    $assert->linkExists('Sapling');
+    $assert->linkNotExists('Specimen');
+    $this->drupalGet('auctions', ['query' => ['sort' => 'high']]);
+    $page = $this->getSession()->getPage()->getText();
+    self::assertLessThan(strpos($page, 'Specimen'), strpos($page, 'Sapling'));
+    $this->drupalGet('auctions', ['query' => ['max' => '9.99']]);
+    $assert->pageTextContains('No open auctions match');
+    $this->drupalGet('auctions', ['query' => ['min' => '10', 'max' => '3']]);
+    $assert->pageTextContains('Minimum price must not exceed');
+    $owner->block()->save();
+    $this->drupalGet('auctions');
+    $assert->linkNotExists('Specimen');
+    $assert->linkNotExists('Sapling');
+  }
+
   public function testLivePrivacyAndCompetition(): void {
     $owner = $this->drupalCreateUser();
     $seller = Seller::create(['name' => 'Garden', 'user_id' => $owner->id(), 'status' => Seller::STATUS_ACTIVE]);

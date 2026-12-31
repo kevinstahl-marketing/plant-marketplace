@@ -349,3 +349,32 @@ function marketplace_auction_update_11011(): void {
     $settings->set('poll_seconds', 20)->save();
   }
 }
+
+/**
+ * Add nullable seller-supplied plant fields without classifying older lots.
+ */
+function marketplace_auction_update_11012(): void {
+  $manager = \Drupal::entityDefinitionUpdateManager();
+  $fields = \Drupal::service('entity_field.manager')->getFieldStorageDefinitions('marketplace_auction');
+  foreach (array_keys(\Drupal\marketplace_auction\PlantDetails::FIELDS) as $name) {
+    if (!$manager->getFieldStorageDefinition($name, 'marketplace_auction')) {
+      $manager->installFieldStorageDefinition($name, 'marketplace_auction', 'marketplace_auction', $fields[$name]);
+    }
+  }
+}
+
+/**
+ * Index the directory's active auction deadline and deterministic tie-break.
+ */
+function marketplace_auction_update_11013(): void {
+  $schema = \Drupal::database()->schema();
+  if (!$schema->indexExists('marketplace_auction', 'marketplace_open_deadline')) {
+    $schema->addIndex('marketplace_auction', 'marketplace_open_deadline', ['status', 'ends_at', 'id'], [
+      'fields' => [
+        'status' => ['type' => 'varchar', 'length' => 255],
+        'ends_at' => ['type' => 'int'],
+        'id' => ['type' => 'serial', 'unsigned' => TRUE],
+      ],
+    ]);
+  }
+}

@@ -18,6 +18,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   label: new TranslatableMarkup('Auction'),
   label_collection: new TranslatableMarkup('Auctions'),
   handlers: [
+    'storage_schema' => 'Drupal\marketplace_auction\AuctionStorageSchema',
     'access' => 'Drupal\marketplace_auction\AuctionAccessControlHandler',
     'views_data' => 'Drupal\views\EntityViewsData',
   ],
@@ -193,6 +194,9 @@ class Auction extends ContentEntityBase {
     $fields['changed'] = BaseFieldDefinition::create('changed')
       ->setLabel(t('Changed'));
 
+    foreach (\Drupal\marketplace_auction\PlantDetails::FIELDS as $name => $label) {
+      $fields[$name] = BaseFieldDefinition::create('string')->setLabel($label)->setSetting('max_length', 160);
+    }
     return $fields;
   }
 

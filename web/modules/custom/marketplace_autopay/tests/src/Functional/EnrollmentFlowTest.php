@@ -227,6 +227,7 @@ final class EnrollmentFlowTest extends BrowserTestBase {
     $this->clickLink('Create auction');
     $this->submitForm([
       'title' => 'Seedling', 'description' => 'Rooted seedling',
+      'plant[plant_form]' => 'Seedling', 'plant[cultivar]' => 'Blue Hill', 'plant[lot_quantity]' => '2',
       'files[photos_0_file]' => \Drupal::root() . '/core/tests/fixtures/files/image-1.png',
       'photos[0][alt]' => 'Seedling leaves', 'starting_price' => '15.00',
       'shipping[pounds]' => 1, 'shipping[length]' => 6, 'shipping[width]' => 4,
@@ -251,6 +252,8 @@ final class EnrollmentFlowTest extends BrowserTestBase {
     $bidPath = 'auctions/' . $auction->id();
     $this->drupalGet($bidPath);
     $assert->pageTextContains('You own this auction.');
+    $assert->pageTextContains('Cultivar or variety · Blue Hill');
+    $assert->pageTextContains('Quantity included · 2');
     $this->drupalLogin($buyer);
     $this->drupalGet('auctions');
     $this->clickLink('Seedling');

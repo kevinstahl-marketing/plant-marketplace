@@ -190,16 +190,16 @@ final class BidManagerTest extends KernelTestBase {
     $account->setAccount($this->bidderA);
     $rows = $bids->listing()['bids']['#rows'];
     self::assertCount(2, $rows);
-    self::assertSame('Outbid', (string) $rows[0][1]);
-    self::assertSame('Leading', (string) $rows[1][1]);
+    self::assertSame('Outbid', (string) $rows[0][1]['data']);
+    self::assertSame('Leading', (string) $rows[1][1]['data']);
     self::assertEquals($direct, $rows[1][0]->getUrl()->getRouteParameters()['marketplace_auction']);
     $account->setAccount($this->bidderB);
     self::assertCount(1, $bids->listing()['bids']['#rows']);
     $this->clockTime += 7200;
     self::assertSame('closed', $this->container->get('marketplace_auction.lifecycle')->processAuction((int) $proxy->id()));
-    self::assertSame('Won', (string) $bids->listing()['bids']['#rows'][0][1]);
+    self::assertSame('Won', (string) $bids->listing()['bids']['#rows'][0][1]['data']);
     $account->setAccount($this->bidderA);
-    self::assertSame('Lost', (string) $bids->listing()['bids']['#rows'][0][1]);
+    self::assertSame('Lost', (string) $bids->listing()['bids']['#rows'][0][1]['data']);
     $account->setAccount($this->sellerAccount);
     self::assertSame([], $bids->listing()['bids']['#rows']);
   }

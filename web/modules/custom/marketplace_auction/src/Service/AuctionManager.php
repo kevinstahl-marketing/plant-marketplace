@@ -40,6 +40,7 @@ final class AuctionManager {
     ShippingSpecification $shipping,
     ?string $biddingMode = NULL,
     bool $publish = TRUE,
+    array $details = [],
   ): Auction {
 
     $seller = $this->sellerManager
@@ -153,6 +154,7 @@ final class AuctionManager {
           'soft_close_extension' => $softCloseExtension,
           'extension_count' => 0,
           ...$shipping->toFieldValues(),
+          ...\Drupal\marketplace_auction\PlantDetails::values($details),
         ]);
 
       $violations = $auction->validate();

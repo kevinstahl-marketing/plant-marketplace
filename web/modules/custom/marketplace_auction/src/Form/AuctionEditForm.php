@@ -60,6 +60,7 @@ final class AuctionEditForm extends FormBase {
       '#required' => TRUE,
     ];
 
+    $form['plant'] = \Drupal\marketplace_auction\PlantDetails::form($auction);
     $form['description'] = [
       '#type' => 'textarea',
       '#title' => $this->t('Description'),
@@ -232,6 +233,7 @@ final class AuctionEditForm extends FormBase {
           $form_state->get('commercial_terms_locked')
             ? NULL
             : (string) $form_state->getValue('bidding_mode'),
+          $form_state->getValue('plant', []),
         );
 
       $this->messenger()->addStatus(

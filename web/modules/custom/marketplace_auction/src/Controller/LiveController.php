@@ -29,7 +29,7 @@ final class LiveController extends ControllerBase {
     $q->join('users_field_data', 'u', 'u.uid = a.seller_id AND u.default_langcode = 1');
     $q->leftJoin('marketplace_auction_settlement', 'r', 'r.auction_id = a.id');
     $q->leftJoin('marketplace_bid', 'b', 'b.id = a.leading_bid_id AND b.auction_id = a.id');
-    $rows = $q->fields('a', ['id'])->fields('r', ['outcome', 'winner_id'])->fields('b', ['bidder_id'])
+    $rows = $q->fields('a', ['id', 'seller_id'])->fields('r', ['outcome', 'winner_id'])->fields('b', ['bidder_id'])
       ->condition('a.id', explode(',', $input), 'IN')->condition('s.status', 'active')->condition('u.status', 1)
       ->condition('a.status', [Auction::STATUS_OPEN, Auction::STATUS_CLOSED], 'IN')->execute()->fetchAllAssoc('id');
     $ids = array_keys($rows);
@@ -74,7 +74,7 @@ final class LiveController extends ControllerBase {
           $position = $open ? ((int) $row->bidder_id === $uid ? 'leading' : 'outbid') : ($sold ? 'lost' : '');
         }
         $personal[$id]['position'] = $position;
-        $personal[$id]['bidAccess'] = $open && $account->hasPermission('place marketplace bids') && $uid !== $auction->getSellerId();
+        $personal[$id]['bidAccess'] = $open && $account->hasPermission('place marketplace bids') && $uid !== (int) $row->seller_id;
       }
     }
     $response = new JsonResponse(['now' => $now, 'auctions' => (object) $public, 'viewer' => (object) $personal]);

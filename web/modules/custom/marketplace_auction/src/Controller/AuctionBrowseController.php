@@ -80,8 +80,11 @@ final class AuctionBrowseController extends ControllerBase {
 
     $rows = [];
     $auctions = $this->entityTypeManager()->getStorage('marketplace_auction')->loadMultiple($ids);
-    $this->entityTypeManager()->getStorage('marketplace_seller')->loadMultiple(array_map(
+    $sellers = $this->entityTypeManager()->getStorage('marketplace_seller')->loadMultiple(array_map(
       fn ($auction) => $auction->get('seller_profile_id')->target_id, $auctions,
+    ));
+    $this->entityTypeManager()->getStorage('user')->loadMultiple(array_map(
+      fn ($seller) => $seller->getUserId(), $sellers,
     ));
     $controls = \Drupal::hasService('marketplace_notifications.subscriptions') && $this->currentUser()->isAuthenticated()
       ? \Drupal::service('marketplace_notifications.subscriptions')->links('watch', $ids) : NULL;
@@ -108,9 +111,11 @@ final class AuctionBrowseController extends ControllerBase {
     }
     return [
       '#cache' => ['max-age' => 0, 'contexts' => ['user', 'user.permissions']],
+      '#attached' => ['library' => ['marketplace_auction/presentation']],
       'filters' => $filters,
       'auctions' => [
         '#type' => 'table',
+        '#attributes' => ['class' => ['auction-directory']],
         '#header' => $header,
         '#rows' => $rows,
         '#empty' => $this->t('No open auctions match. Try clearing the filters or check back for new listings.'),

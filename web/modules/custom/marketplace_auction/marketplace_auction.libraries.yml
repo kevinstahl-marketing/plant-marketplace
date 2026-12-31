@@ -5,3 +5,9 @@ live:
     - core/drupal
     - core/drupalSettings
     - core/once
+    - marketplace_auction/presentation
+
+presentation:
+  css:
+    component:
+      css/auctions.css: {}

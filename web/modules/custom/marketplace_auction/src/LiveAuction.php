@@ -16,6 +16,14 @@ final class LiveAuction {
     $ends = (int) $auction->get('ends_at')->value;
     $count = (int) $auction->get('bid_count')->value;
     $price = (int) $auction->get($count ? 'current_price' : 'starting_price')->value;
+    $state = $auction->get('status')->value;
+    $formatter = \Drupal::service('date.formatter');
+    if (!in_array($state, [Auction::STATUS_OPEN, Auction::STATUS_CLOSED], TRUE)) {
+      $label = $auction->getFieldDefinition('status')->getSetting('allowed_values')[$state] ?? $state;
+      return ['#plain_text' => $state === Auction::STATUS_SCHEDULED
+        ? t('Scheduled to start @date', ['@date' => $formatter->format((int) $auction->get('starts_at')->value, 'medium')])
+        : $label, '#cache' => ['max-age' => 0]];
+    }
     $open = $auction->isOpen(\Drupal::time()->getCurrentTime()) && $auction->hasEligibleSeller();
     $settings = \Drupal::config('marketplace_auction.settings');
     $build = [
@@ -33,7 +41,8 @@ final class LiveAuction {
     $values = [
       'summary' => $detail ? t('Current price USD @price · Total bids: @count', ['@price' => number_format($price / 100, 2), '@count' => $count]) : '',
       'status' => $open ? t('Accepting bids') : t('Not accepting bids'),
-      'end' => t('Ends @date', ['@date' => \Drupal::service('date.formatter')->format($ends, 'medium')]),
+      'end' => $open ? t('Ends @date', ['@date' => $formatter->format($ends, 'medium')])
+        : t('Closing time @date', ['@date' => $formatter->format($ends, 'medium')]),
       'clock' => '',
       'position' => '',
       'connection' => '',

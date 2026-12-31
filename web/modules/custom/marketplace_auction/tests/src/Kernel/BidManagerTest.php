@@ -188,6 +188,11 @@ final class BidManagerTest extends KernelTestBase {
     $this->placeBid($this->bidderA, 6000);
     $bids = new \Drupal\marketplace_auction\Controller\BuyerBidsController();
     $account->setAccount($this->bidderA);
+    $live = new \Drupal\marketplace_auction\Controller\LiveController();
+    $snapshot = fn () => json_decode($live->status(\Symfony\Component\HttpFoundation\Request::create(
+      '/auction-status', 'GET', ['ids' => $direct . ',' . $proxy->id()]))->getContent(), TRUE);
+    self::assertSame('leading', $snapshot()['viewer'][$direct]['position']);
+    self::assertSame('outbid', $snapshot()['viewer'][$proxy->id()]['position']);
     $rows = $bids->listing()['bids']['#rows'];
     self::assertCount(2, $rows);
     self::assertSame('Outbid', (string) $rows[0][1]['data']);
@@ -196,7 +201,11 @@ final class BidManagerTest extends KernelTestBase {
     $account->setAccount($this->bidderB);
     self::assertCount(1, $bids->listing()['bids']['#rows']);
     $this->clockTime += 7200;
+    self::assertSame('pending', $snapshot()['auctions'][$proxy->id()]['state']);
+    self::assertFalse($snapshot()['viewer'][$proxy->id()]['bidAccess']);
     self::assertSame('closed', $this->container->get('marketplace_auction.lifecycle')->processAuction((int) $proxy->id()));
+    self::assertSame('sold', $snapshot()['auctions'][$proxy->id()]['state']);
+    self::assertSame('won', $snapshot()['viewer'][$proxy->id()]['position']);
     self::assertSame('Won', (string) $bids->listing()['bids']['#rows'][0][1]['data']);
     $account->setAccount($this->bidderA);
     self::assertSame('Lost', (string) $bids->listing()['bids']['#rows'][0][1]['data']);

@@ -8,6 +8,10 @@ Use the [sandbox rehearsal](#next-sandbox-rehearsal) on a disposable configured 
 
 Combined shipping remains a product decision. Keep separate orders, payment allocations, quotes and shipments. A future opt-in could group packing by seller, destination and dispatch window after each order independently clears fulfillment checks. Link the shared parcel and tracking to every participating order, keep auditable item allocation and reject mixed destination or handling terms. Any shipping discount needs a separate approved pricing and consent design before bidding. Do not change existing authorizations, agreements or refunds.
 
+The completed application checkpoint `54cb0d3` passed 199 isolated tests and 5,111 assertions with 100 deprecations. Local Stripe fixtures verified declines, authentication-required recovery, confirmation ambiguity, scheduled reconciliation and shipping. The December 30 Chromium direct and proxy runs were auction-only. No additional genuine Stripe acceptance is claimed. The disposable Commerce deployment correctly refused publication for a fixture seller without a verified payment account. Its gateway, store and tax configuration must be provisioned separately before hosted acceptance.
+
+US exclusions are optional, empty on upgrade and checked at quote, transactional bid authorization, winner preparation and Commerce shipping-rate calculation. Without enrollment, restricted bids fail closed. Both time-based reminder settings default to zero and are independent of payment retries. The reminder tests checked that the Stripe request list stayed unchanged. See [the final verification and next milestone](CURRENT_STATUS.md#december-30-final-verification-and-next-milestone).
+
 ## December 29, 2026 sandbox authentication and listener
 
 The disposable Chromium and Stripe CLI probe used a validated test key and a loopback-only receiver. It verified Stripe CLI forwarding signatures and timestamps in memory and matched the test customer and unique fixture metadata. No remote endpoints were changed. The listener was stopped. The test account was `acct_1SrUgdGzePuXAsNn`.

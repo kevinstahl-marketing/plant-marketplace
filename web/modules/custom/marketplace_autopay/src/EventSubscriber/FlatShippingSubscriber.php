@@ -32,7 +32,7 @@ final class FlatShippingSubscriber implements EventSubscriberInterface {
     $query = $this->database->select('marketplace_order_settlement', 'm');
     $query->join('marketplace_auction_settlement', 's', 's.id = m.settlement_id');
     $query->join('marketplace_auction', 'a', 'a.id = s.auction_id');
-    $terms = $query->fields('a', ['flat_shipping_cents', 'shipping_destinations'])
+    $terms = $query->fields('a', ['flat_shipping_cents', 'shipping_destinations', 'excluded_us_regions'])
       ->condition('m.order_id', $order->id())->execute()->fetchAssoc();
     if (!$terms || $terms['flat_shipping_cents'] === NULL) {
       return;
@@ -43,6 +43,8 @@ final class FlatShippingSubscriber implements EventSubscriberInterface {
     $rates = [];
     if ($method->getPlugin()->getPluginId() === 'flat_rate'
       && (!$countries || in_array($country, $countries, TRUE))
+      && \Drupal\marketplace_auction\ValueObject\ShippingSpecification::servesRegion(
+        $terms['excluded_us_regions'], $country, $shipment->getShippingProfile()?->get('address')->administrative_area)
       && in_array($country, explode(',', (string) $terms['shipping_destinations']), TRUE)) {
       foreach ($event->getRates() as $rate) {
         $rates[] = new ShippingRate([

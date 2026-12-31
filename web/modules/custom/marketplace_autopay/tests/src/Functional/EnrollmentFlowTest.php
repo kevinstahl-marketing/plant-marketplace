@@ -237,7 +237,7 @@ final class EnrollmentFlowTest extends BrowserTestBase {
       'files[photos_0_file]' => \Drupal::root() . '/core/tests/fixtures/files/image-1.png',
       'photos[0][alt]' => 'Seedling leaves', 'starting_price' => '15.00',
       'shipping[pounds]' => 1, 'shipping[length]' => 6, 'shipping[width]' => 4,
-      'shipping[height]' => 4, 'shipping[flat_rate]' => '5.00', 'shipping[destinations][]' => ['US'],
+      'shipping[height]' => 4, 'shipping[flat_rate]' => '5.00', 'shipping[destinations][]' => ['US'], 'shipping[excluded_us_regions][]' => ['CA'],
     ], 'Save as draft');
     $assert->pageTextContains('Your auction has been saved as a draft.');
     $listings = $this->container->get('entity_type.manager')->getStorage('marketplace_auction')->loadByProperties(['title' => 'Seedling']);
@@ -274,6 +274,13 @@ final class EnrollmentFlowTest extends BrowserTestBase {
     $this->clickLink('Return to Seedling');
     $assert->pageTextContains('Flat shipping USD 5.00');
     $assert->pageTextContains('Ships to US');
+    $assert->pageTextContains('Seller does not ship to these US regions · CA');
+    $excluded = $auction->createDuplicate();
+    $excluded->set('title', 'Excluded destination')->set('status', 'open')->set('excluded_us_regions', 'WI')->save();
+    $this->drupalGet('auctions/' . $excluded->id());
+    $this->submitForm(['amount' => '40.00'], 'Review bid and charges');
+    $assert->pageTextContains('The seller does not ship to your US region.');
+    $this->drupalGet($bidPath);
     $assert->pageTextContains('Handling time of 2 business days');
     $this->submitForm(['amount' => '40.00'], 'Review bid and charges');
     $assert->pageTextContains('A tax estimate is unavailable');

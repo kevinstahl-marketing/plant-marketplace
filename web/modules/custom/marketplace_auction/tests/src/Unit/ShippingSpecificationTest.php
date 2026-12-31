@@ -11,6 +11,16 @@ use PHPUnit\Framework\Attributes\Group;
 #[Group('marketplace_auction')]
 final class ShippingSpecificationTest extends UnitTestCase {
 
+  public function testOptionalUsRestrictions(): void {
+    self::assertTrue(ShippingSpecification::servesRegion(NULL, 'US', NULL));
+    self::assertTrue(ShippingSpecification::servesRegion('CA,TX', 'CA', 'ON'));
+    self::assertTrue(ShippingSpecification::servesRegion('CA,TX', 'US', 'WI'));
+    self::assertFalse(ShippingSpecification::servesRegion('CA,TX', 'US', 'ca'));
+    self::assertFalse(ShippingSpecification::servesRegion('CA,TX', 'US', NULL));
+    $this->expectException(\DomainException::class);
+    new ShippingSpecification(250, 100, 200, 300, 2, 500, 'GB', 'CA');
+  }
+
   public function testFlatShippingIsExplicit(): void {
     $package = [250, 100, 200, 300, 2];
     $legacy = new ShippingSpecification(...$package);

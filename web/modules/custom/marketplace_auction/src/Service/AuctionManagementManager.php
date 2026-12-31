@@ -64,7 +64,7 @@ final class AuctionManagementManager {
         'seller_id', 'seller_profile_id', 'title', 'description', 'images', 'currency',
         'starting_price', 'bid_increment', 'bidding_mode', 'soft_close_window', 'soft_close_extension',
         'package_weight_g', 'package_length_mm', 'package_width_mm', 'package_height_mm',
-        'handling_days', 'flat_shipping_cents', 'shipping_destinations',
+        'handling_days', 'flat_shipping_cents', 'shipping_destinations', 'excluded_us_regions',
         ...array_keys(\Drupal\marketplace_auction\PlantDetails::FIELDS),
       ] as $field) {
         $draft->set($field, $source->get($field)->getValue());

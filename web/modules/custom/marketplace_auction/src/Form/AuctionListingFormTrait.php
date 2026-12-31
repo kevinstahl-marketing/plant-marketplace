@@ -79,6 +79,14 @@ trait AuctionListingFormTrait {
         '#options' => \Drupal::service('country_manager')->getList(),
         '#default_value' => array_filter(explode(',', (string) $auction?->get('shipping_destinations')->value)),
       ];
+      if (\Drupal::config('marketplace_autopay.settings')->get('require_bid_enrollment') || $auction?->get('excluded_us_regions')->value) {
+        $form['shipping']['excluded_us_regions'] = [
+          '#type' => 'select', '#title' => $this->t('US states or territories you do not ship to'),
+          '#description' => $this->t('Optional seller restrictions. You are responsible for checking applicable shipping rules.'),
+          '#multiple' => TRUE, '#options' => \Drupal::service('address.subdivision_repository')->getList(['US']),
+          '#default_value' => array_filter(explode(',', (string) $auction?->get('excluded_us_regions')->value)),
+        ];
+      }
     }
 
     $measurements = [
@@ -241,6 +249,13 @@ trait AuctionListingFormTrait {
         sort($countries);
         $values['flat_shipping_cents'] = (int) $parts[1] * 100 + (int) str_pad($parts[2] ?? '', 2, '0');
         $values['shipping_destinations'] = implode(',', $countries);
+        $excluded = array_values($shipping['excluded_us_regions'] ?? []);
+        if ($excluded && (!in_array('US', $countries, TRUE)
+          || array_diff($excluded, array_keys(\Drupal::service('address.subdivision_repository')->getList(['US']))))) {
+          throw new \DomainException('Choose the US as a destination before excluding individual states.');
+        }
+        sort($excluded);
+        $values['excluded_us_regions'] = $excluded ? implode(',', $excluded) : NULL;
       }
       $form_state->set('validated_shipping', $values);
     }

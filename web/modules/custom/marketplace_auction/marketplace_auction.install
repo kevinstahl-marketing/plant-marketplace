@@ -378,3 +378,15 @@ function marketplace_auction_update_11013(): void {
     ]);
   }
 }
+
+/**
+ * Existing auctions have no seller-defined US exclusions.
+ */
+function marketplace_auction_update_11014(): void {
+  $manager = \Drupal::entityDefinitionUpdateManager();
+  $name = 'excluded_us_regions';
+  if (!$manager->getFieldStorageDefinition($name, 'marketplace_auction')) {
+    $fields = \Drupal::service('entity_field.manager')->getFieldStorageDefinitions('marketplace_auction');
+    $manager->installFieldStorageDefinition($name, 'marketplace_auction', 'marketplace_auction', $fields[$name]);
+  }
+}

@@ -110,6 +110,10 @@ final class BidManager {
         );
       }
 
+      if ($auction->get('excluded_us_regions')->value && empty($eligibility['marketplace_autopay_consent'])) {
+        throw new BidRejectedException('A verified shipping destination is required for this listing.');
+      }
+
       // A failed or rolled-back bid must also roll back its consent binding.
       \Drupal::moduleHandler()->invokeAll('marketplace_bid_authorize', [$auctionId, $bidderId, $eligibility, $amount, $confirmedQuote]);
 

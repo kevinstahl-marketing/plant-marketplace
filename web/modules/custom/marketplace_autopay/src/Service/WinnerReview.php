@@ -58,6 +58,8 @@ final class WinnerReview {
       || $auction->get('status')->value !== 'closed'
       || (int) $auction->get('handling_days')->value !== $quote['handling_days']
       || !in_array($country, explode(',', (string) $auction->get('shipping_destinations')->value), TRUE)
+      || !\Drupal\marketplace_auction\ValueObject\ShippingSpecification::servesRegion(
+        $auction->get('excluded_us_regions')->value, $country, $quote['destination']['administrative_area'] ?? NULL)
       || ($countries && !in_array($country, $countries, TRUE))
       || $auction->get('flat_shipping_cents')->isEmpty() || (int) $auction->get('flat_shipping_cents')->value > $quote['shipping']) {
       throw new \DomainException('Shipping eligibility requires buyer review.');

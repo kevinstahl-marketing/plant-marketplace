@@ -228,7 +228,7 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
       'status' => Auction::STATUS_OPEN, 'starting_price' => 1500, 'current_price' => 1500,
       'bidding_mode' => $mode, 'bid_increment' => 100, 'starts_at' => $this->now - 60, 'ends_at' => $this->now + 3600,
       'package_weight_g' => 250, 'package_length_mm' => 100, 'package_width_mm' => 100,
-      'package_height_mm' => 100, 'handling_days' => 1, 'flat_shipping_cents' => 500, 'shipping_destinations' => 'US',
+      'package_height_mm' => 100, 'handling_days' => 1, 'flat_shipping_cents' => 500, 'shipping_destinations' => 'US', 'excluded_us_regions' => 'CA',
     ]);
     $auction->save();
     $id = (int) $auction->id();
@@ -343,6 +343,23 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     self::assertCount(1, $sent['shipped']);
     self::assertSame($buyer, $sent['shipped'][0][0]);
     self::assertCount(1, $sent['fulfill']);
+  }
+
+  public function testExcludedRegionRemovesRate(): void {
+    $this->win();
+    $this->container->get('marketplace_autopay.worker')->run();
+    $order = Order::load($this->orderId);
+    $review = $this->container->get('marketplace_autopay.review');
+    $review->assertShipping($order);
+    $profile = $order->get('shipments')->entity->getShippingProfile();
+    $profile->get('address')->administrative_area = 'CA';
+    $profile->get('address')->postal_code = '90210';
+    $profile->get('address')->locality = 'Beverly Hills';
+    $profile->save();
+    self::assertSame([], $this->posts);
+    $this->expectException(\DomainException::class);
+    $this->expectExceptionMessage('The shipping service changed.');
+    $review->assertShipping($order);
   }
 
   public function testProxyWinner(): void {

@@ -276,6 +276,10 @@ final class BuyerEnrollment {
     if (!$auction || $auction->get('flat_shipping_cents')->isEmpty() || !in_array($destination['country_code'], $countries, TRUE)) {
       throw new \DomainException('The seller has no flat shipping rate for this destination.');
     }
+    if (!\Drupal\marketplace_auction\ValueObject\ShippingSpecification::servesRegion(
+      $auction->get('excluded_us_regions')->value, $destination['country_code'], $destination['administrative_area'] ?? NULL)) {
+      throw new \DomainException('The seller does not ship to your US region.');
+    }
     $rule = $this->destinationTaxRule($destination);
     $shipping = (int) $auction->get('flat_shipping_cents')->value;
     $rate = $rule['basis_points'];

@@ -183,6 +183,9 @@ class Auction extends ContentEntityBase {
     $fields['shipping_destinations'] = BaseFieldDefinition::create('string_long')
       ->setLabel(t('Eligible destination country codes'));
 
+    $fields['excluded_us_regions'] = BaseFieldDefinition::create('string_long')
+      ->setLabel(t('Seller-excluded US regions'));
+
     $fields['handling_days'] = BaseFieldDefinition::create('integer')
       ->setLabel(t('Handling time (business days)'))
       ->setSetting('min', 1)

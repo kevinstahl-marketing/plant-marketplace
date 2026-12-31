@@ -91,6 +91,11 @@ final class AuctionController extends ControllerBase {
       $build['details']['#items'][] = $this->t('Ships to @countries', [
         '@countries' => str_replace(',', ', ', (string) $auction->get('shipping_destinations')->value),
       ]);
+      if ($excluded = $auction->get('excluded_us_regions')->value) {
+        $build['details']['#items'][] = $this->t('Seller does not ship to these US regions · @regions', [
+          '@regions' => str_replace(',', ', ', $excluded),
+        ]);
+      }
       $days = (int) $auction->get('handling_days')->value;
       $build['details']['#items'][] = $this->formatPlural($days, 'Handling time of 1 business day', 'Handling time of @count business days');
     }

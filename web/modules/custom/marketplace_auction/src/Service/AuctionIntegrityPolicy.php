@@ -42,7 +42,7 @@ final class AuctionIntegrityPolicy {
     'package_height_mm',
     'handling_days',
     'flat_shipping_cents',
-    'shipping_destinations',
+    'shipping_destinations', 'excluded_us_regions',
 
   ];
 
@@ -144,7 +144,7 @@ final class AuctionIntegrityPolicy {
         'package_height_mm',
         'handling_days',
         'flat_shipping_cents',
-        'shipping_destinations',
+        'shipping_destinations', 'excluded_us_regions',
       ];
 
       foreach ($committedFields as $field) {

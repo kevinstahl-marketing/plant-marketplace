@@ -17,7 +17,12 @@ final readonly class ShippingSpecification {
     public int $handlingDays,
     public ?int $flatShippingCents = NULL,
     public ?string $destinations = NULL,
+    public ?string $excludedUsRegions = NULL,
   ) {
+    if ($excludedUsRegions !== NULL && (!in_array('US', explode(',', (string) $destinations), TRUE)
+      || !preg_match('/^[A-Z]{2}(?:,[A-Z]{2})*$/D', $excludedUsRegions))) {
+      throw new \DomainException('Invalid US shipping exclusions.');
+    }
     if (($flatShippingCents === NULL) !== ($destinations === NULL)
       || ($flatShippingCents !== NULL && ($flatShippingCents < 0 || $flatShippingCents > 2147483647
         || !preg_match('/^[A-Z]{2}(?:,[A-Z]{2})*$/D', $destinations)))) {
@@ -36,6 +41,14 @@ final readonly class ShippingSpecification {
     if ($handlingDays < 1 || $handlingDays > 30) {
       throw new \DomainException('Invalid handling time.');
     }
+  }
+
+  public static function servesRegion(?string $excluded, ?string $country, ?string $region): bool {
+    if (!$excluded || $country !== 'US') {
+      return TRUE;
+    }
+    $code = strtoupper(trim((string) $region));
+    return preg_match('/^[A-Z]{2}$/D', $code) && !in_array($code, explode(',', $excluded), TRUE);
   }
 
   /**
@@ -85,6 +98,7 @@ final readonly class ShippingSpecification {
       ...($this->flatShippingCents === NULL ? [] : [
         'flat_shipping_cents' => $this->flatShippingCents,
         'shipping_destinations' => $this->destinations,
+        'excluded_us_regions' => $this->excludedUsRegions,
       ]),
     ];
   }

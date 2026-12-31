@@ -226,6 +226,15 @@ final class BidManagerTest extends KernelTestBase {
     $manager->copyDraft((int) $copy->id());
   }
 
+  public function testRegionRestrictionsNeedEnrollment(): void {
+    $listing = $this->auction->createDuplicate();
+    $listing->set('excluded_us_regions', 'WI')->save();
+    $this->auction = $listing;
+    $this->expectException(\Drupal\marketplace_auction\Exception\BidRejectedException::class);
+    $this->expectExceptionMessage('verified shipping destination');
+    $this->placeBid($this->bidderA, 2500);
+  }
+
   public function testValidBidding(): void {
     $this->placeBid($this->bidderA, 2500);
     $this->placeBid($this->bidderB, 2600);
@@ -638,6 +647,11 @@ final class BidManagerTest extends KernelTestBase {
       'soft_close_extension' => 300,
       'flat_shipping_cents' => 500,
       'shipping_destinations' => 'US',
+      'excluded_us_regions' => 'CA',
+      'cultivar' => 'New cultivar',
+      'plant_form' => 'Seeds',
+      'lot_quantity' => '8',
+      'shipping_notes' => 'New instructions',
     ];
 
     foreach ($changes as $field => $value) {

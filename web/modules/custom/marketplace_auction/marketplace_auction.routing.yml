@@ -101,3 +101,17 @@ marketplace_auction.live:
     _permission: 'view marketplace auctions'
   options:
     no_cache: TRUE
+
+marketplace_auction.copy:
+  path: '/seller/auctions/{marketplace_auction}/copy'
+  defaults:
+    _form: '\Drupal\marketplace_auction\Form\CopyListingForm'
+    _title: 'Copy listing'
+  requirements:
+    _entity_access: 'marketplace_auction.manage'
+    _permission: 'create marketplace auctions'
+  options:
+    parameters:
+      marketplace_auction:
+        type: entity:marketplace_auction
+    no_cache: TRUE

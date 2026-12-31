@@ -238,6 +238,12 @@ final class EnrollmentFlowTest extends BrowserTestBase {
     self::assertCount(1, $listings);
     $auction = reset($listings);
     self::assertSame(Auction::STATUS_DRAFT, $auction->get('status')->value);
+    $this->drupalGet('seller/auctions/' . $auction->id() . '/manage');
+    $this->clickLink('Duplicate as draft');
+    $assert->hiddenFieldExists('form_token');
+    $this->submitForm([], 'Confirm');
+    $assert->fieldValueEquals('plant[cultivar]', 'Blue Hill');
+    $assert->pageTextContains('Draft created.');
     $publish = 'seller/auctions/' . $auction->id() . '/publish';
     $this->drupalGet($publish);
     $this->submitForm([], 'Confirm publication');

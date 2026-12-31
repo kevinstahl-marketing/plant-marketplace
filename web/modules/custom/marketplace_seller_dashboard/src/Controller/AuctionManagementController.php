@@ -384,6 +384,15 @@ final class AuctionManagementController extends ControllerBase {
       ];
     }
 
+    if (\Drupal::service('marketplace_auction.management')->canCopy($auction)) {
+      $build['operations']['copy'] = [
+        '#type' => 'link',
+        '#title' => $status === Auction::STATUS_CLOSED ? $this->t('Relist as draft') : $this->t('Duplicate as draft'),
+        '#url' => Url::fromRoute('marketplace_auction.copy', ['marketplace_auction' => $auction->id()]),
+        '#attributes' => ['class' => ['ui-button']],
+      ];
+    }
+
     if ($status === Auction::STATUS_DRAFT) {
       $build['operations']['publish'] = [
         '#type' => 'link',

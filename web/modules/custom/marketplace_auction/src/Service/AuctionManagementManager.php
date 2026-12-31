@@ -23,6 +23,61 @@ final class AuctionManagementManager {
     private readonly AuctionAccessPolicy $accessPolicy,
   ) {}
 
+  public function canCopy(Auction $source): bool {
+    $actor = \Drupal::currentUser();
+    if (!$actor->isAuthenticated() || !$actor->hasPermission('create marketplace auctions')
+      || $source->getSellerId() !== (int) $actor->id() || !$source->hasEligibleSeller()
+      || !$this->accessPolicy->manage($source, $actor)->isAllowed()) {
+      return FALSE;
+    }
+    $state = $source->get('status')->value;
+    if ($state === Auction::STATUS_CLOSED) {
+      $settlement = $this->database->select('marketplace_auction_settlement', 'r')->fields('r', ['outcome'])
+        ->condition('auction_id', $source->id())->condition('seller_profile_id', $source->getSellerProfile()->id())
+        ->execute()->fetchField();
+      return $settlement === \Drupal\marketplace_auction\Entity\AuctionSettlement::OUTCOME_UNSOLD;
+    }
+    return in_array($state, [Auction::STATUS_DRAFT, Auction::STATUS_SCHEDULED, Auction::STATUS_CANCELLED], TRUE)
+      || $source->isOpen($this->time->getCurrentTime());
+  }
+
+  /**
+   * Copy a whitelist of content and commercial terms into a fresh entity.
+   */
+  public function copyDraft(int $id): Auction {
+    $transaction = $this->database->startTransaction();
+    try {
+      $this->database->select('marketplace_auction', 'a')->fields('a', ['id'])
+        ->condition('id', $id)->forUpdate()->execute()->fetchField();
+      $storage = $this->entityTypeManager->getStorage('marketplace_auction');
+      $source = $storage->loadUnchanged($id);
+      if (!$source || !$this->canCopy($source)) {
+        throw new \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException();
+      }
+      $now = $this->time->getCurrentTime();
+      $draft = $storage->create([
+        'status' => Auction::STATUS_DRAFT, 'starts_at' => $now,
+        'ends_at' => $now + 86400, 'original_ends_at' => $now + 86400,
+        'current_price' => 0, 'bid_count' => 0, 'extension_count' => 0,
+      ]);
+      foreach ([
+        'seller_id', 'seller_profile_id', 'title', 'description', 'images', 'currency',
+        'starting_price', 'bid_increment', 'bidding_mode', 'soft_close_window', 'soft_close_extension',
+        'package_weight_g', 'package_length_mm', 'package_width_mm', 'package_height_mm',
+        'handling_days', 'flat_shipping_cents', 'shipping_destinations',
+        ...array_keys(\Drupal\marketplace_auction\PlantDetails::FIELDS),
+      ] as $field) {
+        $draft->set($field, $source->get($field)->getValue());
+      }
+      $draft->save();
+      return $draft;
+    }
+    catch (\Throwable $e) {
+      $transaction->rollBack();
+      throw $e;
+    }
+  }
+
   /**
    * Publishes or schedules an existing draft.
    */

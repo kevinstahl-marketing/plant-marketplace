@@ -204,6 +204,28 @@ final class BidManagerTest extends KernelTestBase {
     self::assertSame([], $bids->listing()['bids']['#rows']);
   }
 
+  public function testCopyHasNoBidsOrSale(): void {
+    Role::load('test_bidder')->grantPermission('create marketplace auctions')->grantPermission('edit own marketplace auctions')->save();
+    $manager = $this->container->get('marketplace_auction.management');
+    $actor = $this->container->get('current_user');
+    $this->auction->set('cultivar', 'Blue Hill')->save();
+    $this->placeBid($this->bidderA, 2500);
+    $actor->setAccount($this->sellerAccount);
+    $copy = $manager->copyDraft((int) $this->auction->id());
+    self::assertNotEquals($this->auction->id(), $copy->id());
+    self::assertSame('draft', $copy->get('status')->value);
+    self::assertSame('Blue Hill', $copy->get('cultivar')->value);
+    self::assertSame(0, (int) $copy->get('bid_count')->value);
+    self::assertTrue($copy->get('leading_bid_id')->isEmpty());
+    self::assertSame(1, (int) $this->reloadAuction()->get('bid_count')->value);
+    $this->clockTime += 7200;
+    self::assertSame('closed', $this->processLifecycle());
+    self::assertFalse($manager->canCopy($this->reloadAuction()));
+    $actor->setAccount($this->bidderA);
+    $this->expectException(\Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException::class);
+    $manager->copyDraft((int) $copy->id());
+  }
+
   public function testValidBidding(): void {
     $this->placeBid($this->bidderA, 2500);
     $this->placeBid($this->bidderB, 2600);
@@ -934,6 +956,11 @@ final class BidManagerTest extends KernelTestBase {
 
     $this->assertNotNull($settlement);
     $this->assertFalse($settlement->isSold());
+    Role::load('test_bidder')->grantPermission('create marketplace auctions')->grantPermission('edit own marketplace auctions')->save();
+    $this->container->get('current_user')->setAccount($this->sellerAccount);
+    $draft = $this->container->get('marketplace_auction.management')->copyDraft((int) $this->auction->id());
+    self::assertSame('draft', $draft->get('status')->value);
+    self::assertNotEquals($this->auction->id(), $draft->id());
 
     $this->assertSame(
       'unsold',

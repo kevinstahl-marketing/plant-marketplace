@@ -129,7 +129,7 @@ final class Subscriptions {
         ->condition('a.starts_at', $now, '<=')->condition('a.ends_at', $now, '>')->condition('s.kind', $kind);
       $join = 'n.uid = s.uid AND n.subject_id = s.target AND n.kind = :event';
       if ($kind === 'watch') {
-        $q->condition('a.ends_at', $now + 3600, '<=');
+        $q->condition('a.ends_at', $now + 3600, '<=')->fields('a', ['ends_at'])->orderBy('a.ends_at');
       }
       else {
         $q->where('a.starts_at >= s.since')->condition('a.starts_at', $now - 86400, '>');

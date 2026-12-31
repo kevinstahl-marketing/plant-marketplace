@@ -24,6 +24,7 @@ final class NoticeDeliveryTest extends SaleKernelTestBase {
   protected static $modules = ['marketplace_notifications'];
 
   private array $messages = [];
+  private bool $reenter = TRUE;
   private string $outcome = 'accepted';
 
   protected function setUp(): void {
@@ -36,7 +37,9 @@ final class NoticeDeliveryTest extends SaleKernelTestBase {
     $mail->method('mail')->willReturnCallback(function ($module, $key, $to, $langcode, $params) {
       $this->messages[] = [$key, $to, $params];
       // A reentrant dispatcher cannot claim the same event again.
-      $this->container->get('marketplace_notifications.delivery')->dispatch();
+      if ($this->reenter) {
+        $this->container->get('marketplace_notifications.delivery')->dispatch();
+      }
       if ($this->outcome === 'ambiguous') {
         throw new \RuntimeException('Connection lost');
       }
@@ -143,6 +146,48 @@ final class NoticeDeliveryTest extends SaleKernelTestBase {
       self::assertNotEmpty($config->get("templates.$kind.body"));
     }
     self::assertCount(0, $this->container->get('config.typed')->get($name)->validate());
+  }
+
+  public function testNearestWatchWinsBothBatchLimits(): void {
+    // Measure a single dispatch pass, without another worker picking up the rest.
+    $this->reenter = FALSE;
+    $now = time();
+    $clock = $this->createMock(\Drupal\Component\Datetime\TimeInterface::class);
+    foreach (['getCurrentTime', 'getRequestTime', 'getCurrentMicroTime', 'getRequestMicroTime'] as $method) {
+      $clock->method($method)->willReturnCallback(function () use (&$now) {
+        return $now;
+      });
+    }
+    $this->container->set('datetime.time', $clock);
+    $this->installSaleSchema();
+    $this->container->get('router.builder')->rebuild();
+    $owner = $this->createUser([]);
+    $seller = Seller::create(['name' => 'Garden', 'user_id' => $owner->id(), 'status' => Seller::STATUS_ACTIVE]);
+    $seller->save();
+    $buyer = $this->createUser(['view marketplace auctions']);
+    $this->setCurrentUser($buyer);
+    $subscriptions = $this->container->get('marketplace_notifications.subscriptions');
+    $delivery = $this->container->get('marketplace_notifications.delivery');
+    $subscriptions->setPreferences(['email' => TRUE, 'ending' => TRUE]);
+    $auctions = [];
+    for ($i = 0; $i <= 100; $i++) {
+      $auction = \Drupal\marketplace_auction\Entity\Auction::create([
+        'title' => 'Listing ' . $i, 'seller_id' => $owner->id(), 'seller_profile_id' => $seller->id(),
+        'status' => 'open', 'starting_price' => 1000, 'bid_increment' => 100,
+        'starts_at' => $now - 60, 'ends_at' => $now + ($i === 100 ? 45 : 1800),
+      ]);
+      $auction->save();
+      $subscriptions->change('watch', (int) $auction->id(), TRUE);
+    }
+    $subscriptions->collect($delivery);
+    self::assertSame(100, (new NoticeCommands())->status()['urgent_due']);
+    $this->config('marketplace_notifications.settings')->set('delivery_enabled', TRUE)->save();
+    $delivery->dispatch();
+    self::assertCount(50, $this->messages);
+    self::assertStringEndsWith('/auctions/' . $auction->id(), $this->messages[0][2]['link']);
+    $subscriptions->collect($delivery);
+    $subscriptions->collect($delivery);
+    self::assertSame(51, (new NoticeCommands())->status()['urgent_due']);
   }
 
   public function testReminderDeliveryRechecksWatchAndDeadline(): void {

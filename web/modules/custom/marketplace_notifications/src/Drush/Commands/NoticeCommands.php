@@ -27,6 +27,7 @@ final class NoticeCommands extends DrushCommands {
     $enabled = \Drupal::config('marketplace_notifications.settings')->get('delivery_enabled') === TRUE;
     $pending = $db->select('marketplace_notice', 'n')->condition('status', 'pending')
       ->condition('available', \Drupal::time()->getCurrentTime(), '<=');
+    $oldest = (clone $pending)->fields('n', ['available'])->orderBy('available')->range(0, 1)->execute()->fetchField();
     $attention = [];
     foreach (['failed', 'review', 'sending', 'pending'] as $status) {
       $attention[$status] = $db->select('marketplace_notice', 'n')
@@ -35,6 +36,8 @@ final class NoticeCommands extends DrushCommands {
     }
     return new PropertyList([
       'delivery_enabled' => $enabled, 'counts' => $counts->execute()->fetchAllKeyed(),
+      'oldest_due_seconds' => $oldest === FALSE ? NULL : max(0, \Drupal::time()->getCurrentTime() - (int) $oldest),
+      'urgent_due' => (int) (clone $pending)->condition('priority', 1)->countQuery()->execute()->fetchField(),
       'pending_due' => (int) $pending->countQuery()->execute()->fetchField(),
       'first_events' => $attention, 'requeue_allowed_status' => 'failed',
     ]);

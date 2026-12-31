@@ -125,9 +125,13 @@ final class NoticeDelivery {
       return;
     }
     $now = $this->time->getCurrentTime();
-    $rows = $this->db->select('marketplace_notice', 'n')->fields('n')
-      ->condition('status', 'pending')->condition('available', $now, '<=')
-      ->orderBy('priority', 'DESC')->orderBy('available')->orderBy('event_key')->range(0, 50)->execute()->fetchAll();
+    $query = $this->db->select('marketplace_notice', 'n');
+    // Resolve deadlines at dispatch time so extensions change the ordering.
+    $query->leftJoin('marketplace_auction', 'a', "a.id = n.subject_id AND n.kind IN ('ending', 'outbid', 'outbid_at_entry')");
+    $query->addExpression('CASE WHEN a.ends_at > :now THEN a.ends_at ELSE 2147483647 END', 'deadline', [':now' => $now]);
+    $rows = $query->fields('n')->condition('n.status', 'pending')->condition('n.available', $now, '<=')
+      ->orderBy('n.priority', 'DESC')->orderBy('deadline')->orderBy('n.available')
+      ->orderBy('n.event_key')->range(0, 50)->execute()->fetchAll();
     foreach ($rows as $notice) {
       $claim = $this->db->update('marketplace_notice')->fields(['status' => 'sending', 'available' => $now])
         ->expression('attempts', 'attempts + 1')->condition('event_key', $notice->event_key)

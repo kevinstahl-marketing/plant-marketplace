@@ -38,8 +38,8 @@ final class AuctionBrowseController extends ControllerBase {
       $price = (int) $auction->get($hasBids ? 'current_price' : 'starting_price')->value;
       $row = [
         Link::createFromRoute($auction->label(), 'marketplace_auction.detail', ['marketplace_auction' => $auction->id()]),
-        $this->t('USD @price', ['@price' => number_format($price / 100, 2)]),
-        \Drupal::service('date.formatter')->format((int) $auction->get('ends_at')->value, 'short'),
+        ['data' => $this->t('USD @price', ['@price' => number_format($price / 100, 2)]), 'data-live-price' => '1'],
+        ['data' => \Drupal\marketplace_auction\LiveAuction::build($auction)],
       ];
       if ($controls !== NULL) {
         $row[] = $controls[$auction->id()] ?? '';

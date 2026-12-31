@@ -97,10 +97,13 @@ final class BidForm extends FormBase {
       '#step' => '0.01',
       '#default_value' => $minimum,
       '#required' => TRUE,
-      '#description' => $this->t(
-        'Minimum acceptable amount: $@amount',
-        ['@amount' => $minimum],
-      ),
+      '#attributes' => ['data-private-floor' => $existing ? $existing['maximum'] + 1 : 0],
+      '#description' => [
+        '#type' => 'html_tag',
+        '#tag' => 'span',
+        '#attributes' => ['data-live-minimum' => '1'],
+        '#value' => $this->t('Minimum acceptable amount: $@amount', ['@amount' => $minimum]),
+      ],
     ];
 
     $form_state->set('is_proxy', $isProxy);

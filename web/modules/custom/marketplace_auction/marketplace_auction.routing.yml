@@ -91,3 +91,13 @@ marketplace_auction.account:
     _user_is_logged_in: 'TRUE'
   options:
     no_cache: TRUE
+
+marketplace_auction.live:
+  path: '/auction-status'
+  defaults:
+    _controller: '\Drupal\marketplace_auction\Controller\LiveController::status'
+  methods: [GET]
+  requirements:
+    _permission: 'view marketplace auctions'
+  options:
+    no_cache: TRUE

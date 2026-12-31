@@ -49,7 +49,7 @@ final class SavedController extends ControllerBase {
         $link = Link::createFromRoute($item->label(), 'marketplace_seller.storefront', ['marketplace_seller' => $id]);
         $status = $this->t('View listings');
       }
-      $rows[] = [$link, $status, $controls[$id]];
+      $rows[] = [$link, $watch ? ['data' => \Drupal\marketplace_auction\LiveAuction::build($item)] : $status, $controls[$id]];
     }
     return [
       '#cache' => ['max-age' => 0, 'contexts' => ['user']],

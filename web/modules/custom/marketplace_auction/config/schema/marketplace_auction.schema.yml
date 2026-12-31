@@ -26,3 +26,6 @@ marketplace_auction.settings:
     verified_buyer_registration:
       type: boolean
       label: 'Assign the limited buyer role after verified public registration'
+    poll_seconds:
+      type: integer
+      label: 'Seconds between active auction updates'

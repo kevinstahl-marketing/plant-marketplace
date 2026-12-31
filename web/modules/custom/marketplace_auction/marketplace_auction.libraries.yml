@@ -1,0 +1,7 @@
+live:
+  js:
+    js/live.js: {}
+  dependencies:
+    - core/drupal
+    - core/drupalSettings
+    - core/once

@@ -339,3 +339,13 @@ function marketplace_auction_update_11010(): void {
     $config->set('verified_buyer_registration', FALSE)->save();
   }
 }
+
+/**
+ * Set the default live refresh period on existing sites.
+ */
+function marketplace_auction_update_11011(): void {
+  $settings = \Drupal::configFactory()->getEditable('marketplace_auction.settings');
+  if ($settings->get('poll_seconds') === NULL) {
+    $settings->set('poll_seconds', 20)->save();
+  }
+}

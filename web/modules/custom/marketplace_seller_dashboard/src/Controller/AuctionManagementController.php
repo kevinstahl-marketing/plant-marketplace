@@ -206,10 +206,9 @@ final class AuctionManagementController extends ControllerBase {
         $count,
         $auction->get('currency')->value
           . ' ' . number_format($price / 100, 2),
-        $formatter->format(
-          (int) $auction->get('ends_at')->value,
-          'medium'
-        ),
+        $status === Auction::STATUS_OPEN && $account->hasPermission('view marketplace auctions')
+          ? ['data' => \Drupal\marketplace_auction\LiveAuction::build($auction)]
+          : $formatter->format((int) $auction->get('ends_at')->value, 'medium'),
         [
           'data' => Link::fromTextAndUrl(
             $this->t('Manage'),

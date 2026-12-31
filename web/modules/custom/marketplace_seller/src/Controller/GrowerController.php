@@ -136,13 +136,14 @@ final class GrowerController extends ControllerBase {
         continue;
       }
 
-      $items[] = [
+      $link = [
         '#type' => 'link',
         '#title' => $auction->label(),
         '#url' => Url::fromUserInput(
           '/auctions/' . $auction->id()
         ),
       ];
+      $items[] = $status === 'open' ? [$link, \Drupal\marketplace_auction\LiveAuction::build($auction)] : $link;
     }
 
     return [

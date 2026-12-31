@@ -48,8 +48,8 @@ final class BuyerBidsController extends ControllerBase {
       }
       $rows[] = [
         Link::createFromRoute($auction->label(), 'marketplace_auction.detail', ['marketplace_auction' => $auction->id()]),
-        $position,
-        \Drupal::service('date.formatter')->format((int) $auction->get('ends_at')->value, 'short'),
+        ['data' => $position, 'data-live-position' => '1'],
+        ['data' => \Drupal\marketplace_auction\LiveAuction::build($auction)],
       ];
     }
     $wins = Url::fromRoute('marketplace_order.wins');

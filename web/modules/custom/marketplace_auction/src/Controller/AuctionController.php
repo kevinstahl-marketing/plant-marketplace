@@ -19,11 +19,6 @@ final class AuctionController extends ControllerBase {
     $now = \Drupal::time()->getCurrentTime();
 
     $open = $auction->isOpen($now) && $auction->hasEligibleSeller();
-    $count = (int) $auction->get('bid_count')->value;
-
-    $price = $count > 0
-      ? (int) $auction->get('current_price')->value
-      : (int) $auction->get('starting_price')->value;
 
     $build = [
       '#cache' => [
@@ -76,18 +71,10 @@ final class AuctionController extends ControllerBase {
     if ($auction->hasEligibleSeller() && $grower->access($account)) {
       $build['grower'] = Link::fromTextAndUrl($this->t('Visit @grower', ['@grower' => $auction->getSellerProfile()->label()]), $grower)->toRenderable();
     }
+    $build['live'] = \Drupal\marketplace_auction\LiveAuction::build($auction, TRUE);
     $build['details'] = [
       '#theme' => 'item_list',
-      '#items' => [
-        ($count > 0 ? 'Current bid: $' : 'Starting bid: $')
-          . number_format($price / 100, 2),
-        'Total bids: ' . $count,
-        'Status: ' . ($open ? 'Accepting bids' : 'Not accepting bids'),
-        'Ends: ' . \Drupal::service('date.formatter')->format(
-          (int) $auction->get('ends_at')->value,
-          'medium'
-        ),
-      ],
+      '#items' => [$this->t('Bid increment USD @amount', ['@amount' => number_format($auction->get('bid_increment')->value / 100, 2)])],
     ];
 
     if (!$auction->get('flat_shipping_cents')->isEmpty()) {
@@ -173,7 +160,7 @@ final class AuctionController extends ControllerBase {
     ];
 
     $build['bid_history_note'] = [
-      '#plain_text' => $this->t('Showing up to 50 recent bids.'),
+      '#plain_text' => $this->t('Showing up to 50 recent bids at page load. Refresh to update the history.'),
     ];
 
     if ($account->isAuthenticated() && $open && (int) $account->id() !== $auction->getSellerId()) {

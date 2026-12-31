@@ -1,5 +1,14 @@
 # Plant Marketplace — Development Handoff
 
+## December 30, 2026 auction development
+
+Recovered clean `feat/stripe-connect` at `e09f077`. The retained site, historical settlements 1, 9, 10 and 12, registration policy, Stripe endpoints and all processing switches remain unchanged. The disposable project uses the committed lockfile and isolated marketplace_test database. See [payment prerequisites and combined shipping](payment-reliability-handoff.md#december-30-2026-acceptance-boundary).
+
+- `788fc0f` orders the 100-watch batch and 50-delivery batch by active auction deadline with stable ties. Grower grouping is unchanged. Inspect urgent_due and oldest_due_seconds with `ddev drush marketplace:notice-status --format=json`. Six delivery tests passed with 424 assertions and 78 deprecations including a 101-watch fixture. The first batch test invoked multiple workers through the existing mail callback. Single-pass measurement now isolates one dispatcher while separate tests retain reentrancy.
+- `1ac0b58` adds `GET /auction-status?ids=1,2` for up to 50 public auction IDs. Responses are private and non-storable. Buyer position and winner links are separate from public fields. Configure marketplace_auction.settings poll_seconds (20 by default, minimum 5). The last two minutes use five seconds. Hidden tabs pause. Expiry asks the server, which alone determines settlement. The bid history remains a page-load snapshot. The form preserves typed amounts, with the minimum updated separately. Live browser and buyer authorization checks passed 2 tests with 83 assertions and 87 deprecations. A mobile Chromium fixture used mocked network responses to verify batched countdowns, retained focus and amount, retry and closure. It did not contact Stripe.
+
+Discovery and seller details are available on /auctions, /seller/auctions/create and the edit and detail pages. Optional plant data stays blank on existing lots. The database plan for the active deadline query changed from a status scan with filesort to a range on marketplace_open_deadline on the empty upgrade copy. This measures the plan only. The directory remains limited to open listings since scheduled pages are private. Updates 11011–11013 applied on the disposable Drupal site. Discovery and seller creation checks passed 2 tests with 69 assertions and 87 deprecations.
+
 ## December 29, 2026 private beta
 
 Started clean at `2bb211e` on `feat/stripe-connect`. The retained Drupal site remains restricted. Leave the unmapped settlements 1, 9, 10 and 12 untouched. Do not run delayed jobs on the retained database.

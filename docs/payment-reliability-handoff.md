@@ -1,5 +1,13 @@
 # Auction payment development handoff
 
+## December 30, 2026 acceptance boundary
+
+The locked disposable deployment has zero Commerce stores, zero payment gateways, no auctions, no published USD store, and disabled enrollment, charging, settlement worker and mail delivery. Registration remains admin-only. The enrollment request already specifies hosted setup mode, USD, card only, a customer and HTTPS Checkout host validation. The earlier missing card fields cannot be attributed to a missing card payment option from this evidence. No new external payment, listener or real hosted completion was attempted. The isolated setup/replacement, proxy winner and concurrent completion tests passed 3 tests and 225 assertions with 90 deprecations using local transports.
+
+Use the [sandbox rehearsal](#next-sandbox-rehearsal) on a disposable configured site. In an interactive supported browser with JavaScript and cookies available, start a **fresh** session from the buyer payment page. Check that the hosted origin and test indicator are correct. Complete any legitimate browser challenge manually. If fields remain missing, record only browser version, frame origins and failed request status codes, without session URLs, payloads or secrets. Stop at an unresolved challenge. On return verify the customer and SetupIntent binding, replace through the same page and withdraw consent. Confirm that a new enforced bid fails until fresh consent and auction-specific confirmation. Then run the authentication-required recovery and duplicate delivery checks below.
+
+Combined shipping remains a product decision. Keep separate orders, payment allocations, quotes and shipments. A future opt-in could group packing by seller, destination and dispatch window after each order independently clears fulfillment checks. Link the shared parcel and tracking to every participating order, keep auditable item allocation and reject mixed destination or handling terms. Any shipping discount needs a separate approved pricing and consent design before bidding. Do not change existing authorizations, agreements or refunds.
+
 ## December 29, 2026 sandbox authentication and listener
 
 The disposable Chromium and Stripe CLI probe used a validated test key and a loopback-only receiver. It verified Stripe CLI forwarding signatures and timestamps in memory and matched the test customer and unique fixture metadata. No remote endpoints were changed. The listener was stopped. The test account was `acct_1SrUgdGzePuXAsNn`.

@@ -7,16 +7,16 @@ namespace Drupal\marketplace_labels;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
-use Drupal\marketplace_auction\ValueObject\ShippingSpecification;
+use Drupal\Core\Link;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 final class LabelForm extends FormBase {
 
-  public function __construct(private readonly LabelManager $labels) {}
+  public function __construct(private readonly LabelManager $labels, private readonly PackagePresets $packages) {}
 
   public static function create(ContainerInterface $container): static {
-    return new static($container->get('marketplace_labels.manager'));
+    return new static($container->get('marketplace_labels.manager'), $container->get('marketplace_labels.packages'));
   }
 
   public function getFormId(): string {
@@ -64,8 +64,20 @@ final class LabelForm extends FormBase {
       $form['buy'] = ['#type' => 'submit', '#value' => $this->t('Confirm simulated label purchase'), '#action' => 'buy'];
     }
     $form['measurements'] = ['#type' => 'fieldset', '#title' => $this->t('Package including packing material')];
-    foreach (['pounds' => $this->t('Pounds'), 'ounces' => $this->t('Ounces'), 'length' => $this->t('Length (in)'), 'width' => $this->t('Width (in)'), 'height' => $this->t('Height (in)')] as $key => $label) {
-      $form['measurements'][$key] = ['#type' => 'number', '#title' => $label, '#min' => 0, '#step' => 0.01];
+    $presets = $this->packages->load();
+    $slot = $this->getRequest()->query->getInt('package', 1);
+    $links = [Link::createFromRoute($this->t('Manage saved packages'), 'marketplace_labels.packages', [], [
+      'query' => ['destination' => Url::fromRoute('marketplace_labels.prepare', compact('sale', 'parcel'))->toString()],
+    ])];
+    foreach ($presets as $number => $preset) {
+      $links[] = Link::createFromRoute($this->t('Use @name', ['@name' => $preset['name']]), 'marketplace_labels.prepare', compact('sale', 'parcel'), [
+        'query' => ['package' => $number],
+      ]);
+    }
+    $form['measurements']['presets'] = ['#theme' => 'item_list', '#items' => $links];
+    $form['measurements'] += PackageForm::fields($presets[$slot] ?? []);
+    if ($row) {
+      $form['measurements']['#description'] = $this->t('Compare new rates to apply changes. The selection above applies to the previously quoted package.');
     }
     $form['quote'] = ['#type' => 'submit', '#value' => $this->t('Compare new rates'), '#action' => 'quote'];
     return $form;
@@ -82,10 +94,7 @@ final class LabelForm extends FormBase {
       return;
     }
     try {
-      $form_state->set('package', ShippingSpecification::fromImperial(
-        (float) $form_state->getValue('pounds'), (float) $form_state->getValue('ounces'),
-        (float) $form_state->getValue('length'), (float) $form_state->getValue('width'), (float) $form_state->getValue('height'), 1,
-      ));
+      $form_state->set('package', PackagePresets::specification($form_state->getValues()));
     }
     catch (\DomainException) {
       $form_state->setErrorByName('measurements', $this->t('Enter a positive weight up to 110 lb, under 16 extra ounces and three positive dimensions up to 118 inches.'));

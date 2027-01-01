@@ -4,3 +4,6 @@ services:
   marketplace_labels.manager:
     class: Drupal\marketplace_labels\LabelManager
     arguments: ['@database', '@entity_type.manager', '@marketplace_order.sales', '@current_user', '@datetime.time', '@uuid', '@marketplace_labels.provider']
+  marketplace_labels.packages:
+    class: Drupal\marketplace_labels\PackagePresets
+    arguments: ['@current_user', '@marketplace_order.sales', '@user.data', '@entity_type.manager']

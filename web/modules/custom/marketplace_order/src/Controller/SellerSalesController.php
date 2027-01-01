@@ -39,6 +39,9 @@ final class SellerSalesController extends ControllerBase {
     if ($this->moduleHandler()->moduleExists('marketplace_finance')) {
       $items[] = Link::createFromRoute($this->t('Sales report'), 'marketplace_finance.seller_report');
     }
+    if ($this->moduleHandler()->moduleExists('marketplace_labels')) {
+      $items[] = Link::createFromRoute($this->t('Saved packages'), 'marketplace_labels.packages');
+    }
     $rows = [];
     foreach (\Drupal::service('marketplace_order.sales')->orders($this->currentUser(), $state === 'all' ? NULL : $state) as $order) {
       $rows[] = [

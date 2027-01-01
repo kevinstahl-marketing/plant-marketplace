@@ -30,3 +30,13 @@ marketplace_labels.operations:
     _permission: 'review marketplace label operations'
   options:
     no_cache: true
+marketplace_labels.packages:
+  path: '/seller/sales/packages'
+  defaults:
+    _form: '\Drupal\marketplace_labels\PackageForm'
+    _title: 'Saved packages'
+  requirements:
+    _permission: 'manage own marketplace sales'
+    _custom_access: '\Drupal\marketplace_order\Controller\SellerSalesController::access'
+  options:
+    no_cache: true

@@ -24,12 +24,24 @@ async function login(browser, role) {
 }
 
 async function sellerChecks(page) {
+  await page.goto(base + '/seller/sales');
+  await page.getByRole('link', { name: 'Saved packages', exact: true }).click();
+  const field = key => page.locator('input[name="packages[1][' + key + ']"]');
+  if (!await field('name').inputValue()) {
+    for (const [key, value] of Object.entries({ name: 'Parcel fixture', pounds: '1', ounces: '0', length: '6', width: '5', height: '4' })) {
+      await field(key).fill(value);
+    }
+    await page.getByRole('button', { name: 'Save packages' }).click();
+    await page.getByText('Saved packages updated.').first().waitFor();
+  }
+  await page.reload();
+  assert.equal(await field('name').inputValue(), 'Parcel fixture');
   const sale = await page.goto(base + '/seller/sales/1');
   assert.equal(sale.status(), 200);
   await page.getByRole('link', { name: /sandbox.*label/i }).first().click();
   if (!await page.getByText('Download or reprint PDF').count()) {
     for (const [field, value] of Object.entries({ pounds: '1', ounces: '0', length: '6', width: '5', height: '4' })) {
-      await page.locator('input[name=' + field + ']').fill(value);
+      assert.equal(await page.locator('input[name=' + field + ']').inputValue(), value);
     }
     await page.getByRole('button', { name: 'Compare new rates' }).click();
     await page.getByLabel(/Ground/).first().check();
@@ -101,12 +113,12 @@ async function run() {
   try {
     await sellerChecks(await login(browser, 'seller'));
     const buyer = await login(browser, 'buyer');
-    for (const route of [path, path + '/download', '/seller/sales/report', '/seller/sales/report.csv']) {
+    for (const route of [path, path + '/download', '/seller/sales/packages', '/seller/sales/report', '/seller/sales/report.csv']) {
       const response = await buyer.request.get(base + route, { maxRedirects: 0 });
       assert.equal(response.status(), 403);
     }
     assert.equal(drush('sqlq', "SELECT COUNT(*) FROM marketplace_label WHERE parcel=1 AND state='purchased'"), '1');
-    console.log('Buyer access denied on four routes. One purchased simulation recorded.');
+    console.log('Buyer access denied on five routes. One purchased simulation recorded.');
   }
   finally {
     await browser.close();

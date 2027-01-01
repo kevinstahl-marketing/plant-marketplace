@@ -87,6 +87,25 @@ final class LabelTest extends SaleKernelTestBase {
     $forms = $this->container->get('form_builder');
     $form = $forms->getForm(SellerShipmentForm::class, (string) $sale);
     self::assertArrayHasKey('label_link', $form['parcels'][$parcel]);
+    $presets = $this->container->get('marketplace_labels.packages');
+    $presetUrl = Url::fromRoute('marketplace_labels.packages');
+    self::assertTrue($presetUrl->access($seller));
+    self::assertFalse($presetUrl->access($buyer));
+    $box = ['name' => 'Small', 'pounds' => 1, 'ounces' => 0, 'length' => 5, 'width' => 5, 'height' => 5];
+    $state = new FormState();
+    $state->setValues(['packages' => [1 => $box, 2 => ['name' => 'Tall', 'height' => 12] + $box]]);
+    $forms->submitForm(\Drupal\marketplace_labels\PackageForm::class, $state);
+    self::assertSame([], $state->getErrors());
+    self::assertCount(2, $presets->load());
+    $initial = $forms->getForm(LabelForm::class, (string) $sale, (string) $parcel);
+    self::assertEquals(5, $initial['measurements']['length']['#default_value']);
+    try {
+      $presets->save([1 => ['height' => 0] + $box]);
+      self::fail('Invalid preset saved.');
+    }
+    catch (\DomainException) {
+      self::assertCount(2, $presets->load());
+    }
     $labels->quote($sale, $parcel, $package);
     $old = $labels->record($sale, $parcel)['operation'];
     $this->container->get('database')->update('marketplace_label')->fields(['expires' => 1])->condition('parcel', $parcel)->execute();
@@ -145,7 +164,17 @@ final class LabelTest extends SaleKernelTestBase {
     $this->setCurrentUser($admin);
     $view = (new \Drupal\marketplace_labels\LabelOperations())->report();
     self::assertCount($outcome === 'purchased' ? 0 : 1, $view['records']['#rows']);
+    $this->setCurrentUser($seller);
+    $presets->save([]);
+    self::assertSame([], $presets->load());
     $this->setCurrentUser($buyer);
+    try {
+      $presets->save([1 => $box]);
+      self::fail('Buyer wrote package settings.');
+    }
+    catch (AccessDeniedHttpException) {
+      self::assertFalse($presetUrl->access($buyer));
+    }
     $this->expectException(AccessDeniedHttpException::class);
     $labels->document($sale, $parcel);
   }

@@ -49,6 +49,9 @@ final class AuctionWinsController extends ControllerBase {
         $shipments = $order->hasField('shipments') ? $order->get('shipments')->referencedEntities() : [];
         foreach ($shipments as $shipment) {
           if ((int) $shipment->getOrderId() === (int) $order->id()) {
+            if ($shipment->getData('marketplace_shared_box')) {
+              $status[] = $this->t('Packed with another order from this grower.');
+            }
             $status[] = $this->t('@state @carrier @tracking', [
               '@state' => $shipment->getState()->getLabel(),
               '@carrier' => $shipment->getData('marketplace_carrier') ?? '',

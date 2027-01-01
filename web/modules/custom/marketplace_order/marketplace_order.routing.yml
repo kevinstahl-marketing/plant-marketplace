@@ -74,3 +74,14 @@ marketplace_order.moderate:
     review: '[1-9]\d*'
   options:
     no_cache: TRUE
+
+marketplace_order.pack:
+  path: '/seller/sales/pack'
+  defaults:
+    _form: '\Drupal\marketplace_order\Form\SharedDispatchForm'
+    _title: 'Dispatch orders together'
+  requirements:
+    _permission: 'manage own marketplace sales'
+    _custom_access: '\Drupal\marketplace_order\Controller\SellerSalesController::packingAccess'
+  options:
+    no_cache: TRUE

@@ -41,6 +41,7 @@ final class SellerShipmentForm extends FormBase {
       $id = $shipment->id();
       $form['parcels'][$id] = ['#type' => 'details', '#open' => TRUE, '#title' => $shipment->label()];
       $form['parcels'][$id]['status'] = ['#theme' => 'item_list', '#items' => array_filter([
+        $shipment->getData('marketplace_shared_box') ? $this->t('Shared package') : NULL,
         $shipment->getState()->getLabel(), $shipment->getData('marketplace_carrier'), $shipment->getTrackingCode(),
       ])];
       if ($sales->canShip($order)) {

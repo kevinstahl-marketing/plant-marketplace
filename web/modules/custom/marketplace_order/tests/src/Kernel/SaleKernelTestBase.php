@@ -47,6 +47,10 @@ abstract class SaleKernelTestBase extends OrderKernelTestBase {
     $seller->save();
     $buyer = $this->createUser(['access checkout', 'view own commerce_order']);
     $worker = $this->createUser([], 'order_worker');
+    return [$this->settledLot($seller, $sellerAccount, $buyer), $sellerAccount, $buyer, $worker];
+  }
+
+  protected function settledLot(Seller $seller, \Drupal\user\UserInterface $sellerAccount, \Drupal\user\UserInterface $buyer): \Drupal\marketplace_auction\Entity\AuctionSettlement {
     $auction = Auction::create([
       'title' => 'Specimen', 'seller_id' => $sellerAccount->id(), 'seller_profile_id' => $seller->id(),
       'status' => Auction::STATUS_OPEN, 'starting_price' => 1500, 'current_price' => 1500,
@@ -63,7 +67,7 @@ abstract class SaleKernelTestBase extends OrderKernelTestBase {
     $settlement = $this->container->get('marketplace_auction.settlement_manager')->getSettlement((int) $auction->id());
     self::assertTrue($settlement->isSold());
 
-    return [$settlement, $sellerAccount, $buyer, $worker];
+    return $settlement;
   }
 
 }

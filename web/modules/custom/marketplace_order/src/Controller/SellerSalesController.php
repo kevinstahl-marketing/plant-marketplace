@@ -20,6 +20,10 @@ final class SellerSalesController extends ControllerBase {
     return AccessResult::allowedIf($allowed)->cachePerUser()->setCacheMaxAge(0);
   }
 
+  public function packingAccess(AccountInterface $account): AccessResult {
+    return $this->access($account)->andIf(AccessResult::allowedIf((bool) \Drupal::service('marketplace_order.sales')->packingHours())->setCacheMaxAge(0));
+  }
+
   public function listing(Request $request): array {
     $filters = [
       'all' => $this->t('All sales'),
@@ -43,6 +47,9 @@ final class SellerSalesController extends ControllerBase {
       $items[] = Link::createFromRoute($this->t('Sandbox postage history'), 'marketplace_labels.expenses');
       $items[] = Link::createFromRoute($this->t('Shipping origin'), 'marketplace_labels.origin');
       $items[] = Link::createFromRoute($this->t('Saved packages'), 'marketplace_labels.packages');
+    }
+    if (\Drupal::service('marketplace_order.sales')->packingHours()) {
+      $items[] = Link::createFromRoute($this->t('Dispatch orders together'), 'marketplace_order.pack');
     }
     $rows = [];
     foreach (\Drupal::service('marketplace_order.sales')->orders($this->currentUser(), $state === 'all' ? NULL : $state) as $order) {

@@ -1,5 +1,9 @@
 # Auction payment development handoff
 
+## December 31, 2026 final verification
+
+At `c415c87` all 202 custom tests passed with 5,465 assertions and 100 deprecations. The Commerce deployment rehearsal and optional Chromium dispatch check at `6bf8ef7` used a manual fixture payment. A USD 20.00 auction, USD 5.00 shipping and USD 1.00 tax produced a single USD 26.00 local payment and one agreement. The report showed USD 2.00 commission, USD 18.00 merchandise proceeds and zero verified transfers, with verification pending. No automatic jobs or external transfers were created. Manual dispatch, buyer tracking and notice deduplication passed. This does not change earlier real winner-payment evidence.
+
 ## December 31, 2026 Sandbox signature rehearsal
 
 A temporary test-mode Stripe CLI listener received genuine successful standalone SetupIntents. The first delivery for `seti_1Usu2tGzePuXAsNnK2tlBOIL` returned 503 because kernel settings initialization cleared the in-memory signing configuration. Booting the kernel before supplying the temporary signing secret resolved this.

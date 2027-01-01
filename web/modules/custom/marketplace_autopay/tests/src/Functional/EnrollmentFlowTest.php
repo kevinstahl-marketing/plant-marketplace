@@ -230,6 +230,16 @@ final class EnrollmentFlowTest extends BrowserTestBase {
     $this->drupalGet('seller/dashboard');
     $assert->linkExists('Payment setup');
     $assert->linkExists('Manage sales and shipments');
+    $this->clickLink('Manage sales and shipments');
+    $this->clickLink('Sales report');
+    $assert->statusCodeEquals(200);
+    $assert->linkExists('Download summary CSV');
+    $assert->pageTextContains('Paid sales awaiting transfer verification');
+    $this->clickLink('Previous month');
+    $assert->statusCodeEquals(200);
+    $this->drupalGet('seller/sales/report.csv', ['query' => ['period' => 'custom', 'from' => '=1+1', 'to' => '2026-12-31']]);
+    $assert->statusCodeEquals(400);
+    $this->drupalGet('seller/dashboard');
     $this->clickLink('Create auction');
     $this->submitForm([
       'title' => 'Seedling', 'description' => 'Rooted seedling',

@@ -405,6 +405,12 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     self::assertSame(2600, (int) $snapshot['stripe_received']);
     self::assertSame(2300, (int) $snapshot['transfer_amount']);
     self::assertSame(90, (int) $snapshot['stripe_fee']);
+    $reports = $this->container->get('marketplace_finance.seller_report');
+    $dates = $reports->period('week');
+    $totals = $reports->totals(...$dates);
+    self::assertSame(2300, $totals['verified_transfers']);
+    self::assertSame(500, $totals['shipment_rates']);
+    self::assertSame(0, $totals['awaiting_verification']);
     $agreement = $this->container->get('marketplace_finance.transaction_manager')->loadByOrder($this->orderId);
     self::assertSame(2000, (int) $agreement['merchandise_amount']);
     self::assertSame(200, (int) $agreement['commission_amount']);
@@ -422,6 +428,8 @@ final class WinnerLifecycleTest extends SaleKernelTestBase {
     self::assertTrue($this->container->get('marketplace_order.sales')->canShip($order));
     $this->transfer--;
     self::assertSame('discrepancy', $finance->reconcile($payment)['reconciliation_status']);
+    self::assertSame(0, $reports->totals(...$dates)['verified_transfers']);
+    self::assertSame(1, $reports->totals(...$dates)['awaiting_verification']);
     $report = (new \Drupal\marketplace_autopay\Drush\Commands\WinnerCommands())->status();
     self::assertSame(1, $report['discrepancies']);
     self::assertSame(0, $report['active_sellers_without_test_account']);

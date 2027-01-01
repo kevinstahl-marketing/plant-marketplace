@@ -44,3 +44,7 @@ services:
     arguments:
       - '@marketplace_finance.transaction_manager'
       - '@marketplace_finance.payment_allocation_calculator'
+
+  marketplace_finance.seller_report:
+    class: Drupal\marketplace_finance\Service\SellerReport
+    arguments: ['@database', '@current_user', '@marketplace_order.sales', '@datetime.time']

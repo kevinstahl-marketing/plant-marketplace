@@ -21,3 +21,24 @@ marketplace_finance.seller_commissions:
     _title: 'Seller commission policies'
   requirements:
     _permission: 'administer marketplace finance'
+
+marketplace_finance.seller_report:
+  path: '/seller/sales/report'
+  defaults:
+    _controller: '\Drupal\marketplace_finance\Controller\SellerReportController::overview'
+    _title: 'Sales report'
+  requirements:
+    _permission: 'manage own marketplace sales'
+    _custom_access: '\Drupal\marketplace_order\Controller\SellerSalesController::access'
+  options:
+    no_cache: true
+
+marketplace_finance.seller_csv:
+  path: '/seller/sales/report.csv'
+  defaults:
+    _controller: '\Drupal\marketplace_finance\Controller\SellerReportController::csv'
+  requirements:
+    _permission: 'manage own marketplace sales'
+    _custom_access: '\Drupal\marketplace_order\Controller\SellerSalesController::access'
+  options:
+    no_cache: true

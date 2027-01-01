@@ -64,7 +64,7 @@ if (($extra[0] ?? '') === 'provision') {
     'configuration' => [
       'display_inclusive' => FALSE, 'display_label' => 'Tax', 'round' => TRUE,
       'rates' => [['id' => 'fixture', 'label' => 'Fixture', 'percentage' => '0.05']],
-      'territories' => [['country_code' => 'US', 'administrative_area' => 'WI', 'postal_code' => '53703']],
+      'territories' => [['country_code' => 'US', 'administrative_area' => 'WI', 'included_postal_codes' => '53703']],
     ],
   ])->save();
   Drupal::configFactory()->getEditable('marketplace_autopay.settings')->set('tax_estimates', [[
@@ -83,6 +83,12 @@ if (($extra[0] ?? '') === 'provision') {
 $store = $entities->getStorage('commerce_store')->loadDefault();
 $check($store && $store->uuid() === $storeUuid && $store->isPublished() && $store->getDefaultCurrencyCode() === 'USD', 'USD store');
 $check(TaxType::load('fixture')?->status() && count($entities->getStorage('commerce_shipping_method')->loadByProperties(['status' => 1])) === 1, 'tax and shipping');
+$tax = TaxType::load('fixture')->getPlugin();
+$address = clone $store->getAddress();
+$check(count($tax->getMatchingZones($address)) === 1, 'fixture tax destination');
+$outside = clone $address;
+$outside->postal_code = '53704';
+$check(!$tax->getMatchingZones($outside), 'fixture tax postal boundary');
 $gateway = PaymentGateway::load(Drupal::config('marketplace_connect.settings')->get('gateway_id'));
 $check($gateway && !$gateway->status() && $gateway->getPluginId() === 'marketplace_stripe' && $gateway->getPlugin()->getMode() === 'test', 'disabled test gateway');
 $check(!$entities->getStorage('commerce_payment_gateway')->loadByProperties(['status' => TRUE]), 'no active gateway');

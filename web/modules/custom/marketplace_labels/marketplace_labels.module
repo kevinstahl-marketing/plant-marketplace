@@ -1,0 +1,22 @@
+<?php
+
+declare(strict_types=1);
+
+use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Url;
+
+/**
+ * Implements hook_form_FORM_ID_alter().
+ */
+function marketplace_labels_form_marketplace_order_seller_shipment_alter(array &$form, FormStateInterface $state): void {
+  $sale = $state->get('sale');
+  foreach (array_keys($form['parcels'] ?? []) as $parcel) {
+    $record = Drupal::service('marketplace_labels.manager')->record($sale, (int) $parcel);
+    if ($record || isset($form['parcel']['#options'][$parcel])) {
+      $form['parcels'][$parcel]['label_link'] = [
+        '#type' => 'link', '#url' => Url::fromRoute('marketplace_labels.prepare', compact('sale', 'parcel')),
+        '#title' => $record ? t('View sandbox label request') : t('Create sandbox shipping label'),
+      ];
+    }
+  }
+}

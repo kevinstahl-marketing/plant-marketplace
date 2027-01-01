@@ -1,0 +1,32 @@
+marketplace_labels.prepare:
+  path: '/seller/sales/{sale}/label/{parcel}'
+  defaults:
+    _form: '\Drupal\marketplace_labels\LabelForm'
+    _title: 'Sandbox shipping label'
+  requirements:
+    sale: '\d+'
+    parcel: '\d+'
+    _permission: 'manage own marketplace sales'
+    _custom_access: '\Drupal\marketplace_order\Controller\SellerSalesController::access'
+  options:
+    no_cache: true
+marketplace_labels.download:
+  path: '/seller/sales/{sale}/label/{parcel}/download'
+  defaults:
+    _controller: '\Drupal\marketplace_labels\LabelForm::download'
+  requirements:
+    sale: '\d+'
+    parcel: '\d+'
+    _permission: 'manage own marketplace sales'
+    _custom_access: '\Drupal\marketplace_order\Controller\SellerSalesController::access'
+  options:
+    no_cache: true
+marketplace_labels.operations:
+  path: '/admin/commerce/marketplace-labels'
+  defaults:
+    _controller: '\Drupal\marketplace_labels\LabelOperations::report'
+    _title: 'Sandbox label operations'
+  requirements:
+    _permission: 'review marketplace label operations'
+  options:
+    no_cache: true

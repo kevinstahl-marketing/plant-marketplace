@@ -1,0 +1,4 @@
+marketplace_labels.operations:
+  title: 'Sandbox label operations'
+  route_name: marketplace_labels.operations
+  parent: commerce.admin_commerce

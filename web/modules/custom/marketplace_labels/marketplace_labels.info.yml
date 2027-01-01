@@ -1,0 +1,7 @@
+name: Marketplace Shipping Labels
+type: module
+description: Seller parcel quotes and printable sandbox labels.
+package: Marketplace
+core_version_requirement: ^11
+dependencies:
+  - marketplace_order:marketplace_order

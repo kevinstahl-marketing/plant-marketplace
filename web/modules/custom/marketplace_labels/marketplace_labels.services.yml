@@ -1,0 +1,6 @@
+services:
+  marketplace_labels.provider:
+    class: Drupal\marketplace_labels\LocalProvider
+  marketplace_labels.manager:
+    class: Drupal\marketplace_labels\LabelManager
+    arguments: ['@database', '@entity_type.manager', '@marketplace_order.sales', '@current_user', '@datetime.time', '@uuid', '@marketplace_labels.provider']

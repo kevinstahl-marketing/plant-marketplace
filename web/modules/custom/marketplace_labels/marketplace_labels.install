@@ -1,0 +1,33 @@
+<?php
+
+/**
+ * Implements hook_schema().
+ */
+function marketplace_labels_schema(): array {
+  $integer = ['type' => 'int', 'unsigned' => TRUE, 'not null' => TRUE];
+  $string = ['type' => 'varchar', 'length' => 64, 'not null' => TRUE];
+  return [
+    'marketplace_label' => [
+      'description' => 'One sandbox label reservation per Commerce shipment. Amounts are USD cents.',
+      'fields' => [
+        'parcel' => $integer,
+        'order_id' => $integer,
+        'seller_id' => $integer,
+        'operation' => $string,
+        'fingerprint' => $string,
+        'state' => $string,
+        'changed' => $integer,
+        'expires' => $integer,
+        'quote' => ['type' => 'text', 'not null' => TRUE],
+        'service' => $string + ['default' => ''],
+        'cost' => $integer + ['default' => 0],
+        'collected' => ['type' => 'int', 'not null' => FALSE],
+        'tracking' => $string + ['default' => ''],
+        'pdf' => ['type' => 'blob', 'size' => 'big', 'not null' => FALSE],
+      ],
+      'primary key' => ['parcel'],
+      'unique keys' => ['operation' => ['operation']],
+      'indexes' => ['health' => ['state', 'changed'], 'seller' => ['seller_id', 'changed'], 'sale' => ['order_id']],
+    ],
+  ];
+}

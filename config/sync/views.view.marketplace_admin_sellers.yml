@@ -128,7 +128,6 @@ display:
       style:
         type: table
         options:
-          class: ''
           columns:
             id: id
             name: name
@@ -181,6 +180,7 @@ display:
               empty_column: false
               responsive: ''
           empty_table: true
+          class: ''
       row:
         type: fields
       query:

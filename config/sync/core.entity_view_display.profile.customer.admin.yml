@@ -27,3 +27,4 @@ content:
     region: content
 hidden:
   search_api_excerpt: true
+  tax_number: true

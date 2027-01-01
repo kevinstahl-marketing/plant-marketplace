@@ -1,0 +1,77 @@
+langcode: en
+delivery_enabled: false
+templates:
+  approved:
+    subject: 'Grower application approved'
+    body: 'Your grower application has been approved. Sign in to manage your store profile.'
+  rejected:
+    subject: 'Grower application decision'
+    body: 'Your grower application was declined. Contact the marketplace if you have questions about this decision.'
+  published:
+    subject: 'Your auction is open'
+    body: 'Your auction is open for bidding. Sign in to view the listing.'
+  scheduled:
+    subject: 'Your auction is scheduled'
+    body: 'Your auction has been scheduled. Sign in to review the start and end times.'
+  outbid:
+    subject: 'You have been outbid'
+    body: 'Another bidder leads this auction. Sign in to check the current price and closing time.'
+  won:
+    subject: 'You won an auction'
+    body: 'Your auction win is ready to view. Open My auction wins to continue to checkout or view your order if you have already paid.'
+  sold:
+    subject: 'Your auction sold'
+    body: 'Your auction has a winning buyer. Open the sale to review payment and fulfillment status.'
+  fulfill:
+    subject: 'Your sale is ready to ship'
+    body: 'Payment has been received. Open the sale to arrange shipment and record tracking.'
+  shipped:
+    subject: 'Your auction order has shipped'
+    body: 'The seller has shipped your order. Open My auction wins to view carrier and tracking details.'
+  paid:
+    subject: 'Payment received for your auction win'
+    body: 'Payment has been received. Open My auction wins to review your order.'
+  payment_required:
+    subject: 'Review payment for your auction win'
+    body: 'Your winning order needs your attention. Sign in and review the details before completing payment.'
+  authenticate:
+    subject: 'Authentication needed for your auction payment'
+    body: 'Your bank needs you to authenticate. Sign in and open your winning order to continue checkout.'
+  applied:
+    subject: 'Seller application received'
+    body: 'Your application is awaiting review. Sign in to check its status.'
+  bid_accepted:
+    subject: 'Your auction bid was accepted'
+    body: 'Open My auction bids to check your position and the closing time.'
+  outbid_at_entry:
+    subject: 'Another bidder still leads'
+    body: 'Your bid was accepted. An existing bid still leads this auction. Sign in to review the current price.'
+  review_ready:
+    subject: 'Review your winning order'
+    body: 'Your order is ready. Open My auction wins to check your total and the scheduled payment time, or pay in checkout.'
+  ending:
+    subject: 'An auction you watch or bid on ends soon'
+    body: 'Check the current price and closing time. Last-minute bids may extend the auction.'
+  grower_open:
+    subject: 'A grower you follow has new auctions'
+    body: 'Visit the grower’s storefront for their latest listings.'
+  message:
+    subject: 'New marketplace message'
+    body: 'Sign in to your marketplace inbox to read and reply. Keep payments on the marketplace.'
+  lost:
+    subject: 'Another bidder won the auction'
+    body: 'The auction has settled. Open My auction bids for the outcome.'
+  unsold:
+    subject: 'Your auction ended without a sale'
+    body: 'Review your listing before deciding whether to relist as a new draft.'
+  cancelled:
+    subject: 'Your auction was canceled'
+    body: 'Your listing is no longer open for bids. Review it in your seller account.'
+  payment_reminder:
+    subject: 'Your auction payment still needs attention'
+    body: 'Review the current payment status in My auction wins. Use checkout only if it is available.'
+  shipment_reminder:
+    subject: 'Your paid sale is awaiting shipment'
+    body: 'Review your shipment queue and add tracking once the parcel has shipped.'
+payment_reminder_hours: 0
+shipment_reminder_hours: 0

@@ -1,0 +1,5 @@
+enrollment_enabled: false
+require_bid_enrollment: false
+review_minutes: 60
+automatic_charge_enabled: false
+tax_estimates: []

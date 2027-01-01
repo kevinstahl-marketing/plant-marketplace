@@ -13,7 +13,7 @@ versioned_properties:
       slot_definitions:
         content:
           title: 'Header content'
-          description: 'Drupal branding, navigation, and account blocks.'
+          description: 'Drupal-managed branding, navigation, search, account, and category blocks.'
 label: Header
 id: sdc.marketplace.header
 provider: marketplace

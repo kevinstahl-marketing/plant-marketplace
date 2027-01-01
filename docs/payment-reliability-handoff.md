@@ -1,5 +1,15 @@
 # Auction payment development handoff
 
+## Commercial rehearsal at 9a154b1 (January 1, 2027 UTC)
+
+A temporary isolated kernel probe passed 1 test, 114 assertions and 81 deprecations. It used fresh test customers, the existing authorized sandbox grower and genuine Stripe API requests through an in-memory test-only transport. No credentials were saved. The two Checkout session responses were simulated for each setup. Customer, SetupIntent, saved method retrieval, account readiness, PaymentIntent, transfer and reconciliation used genuine test API responses. This is separate from the normal mocked suite.
+
+- Two fixture buyers used saved US addresses and accepted enrollment. The winner `cus_VukP9PQspBKCEK` replaced the initial card with a distinct saved method, withdrew consent, lost access to quotes, then enrolled again via `seti_1UsuucGzePuXAsNn22QgGPJx`. The proxy maxima were USD 19 and 40. The winning price was USD 20.
+- The Drupal worker respected the review deadline and a competing lock. Repeated processing resulted in one local payment, one agreement and one settlement mapping. Stripe test intent `pi_3UsuugGzePuXAsNn0rvwP8Ot` yielded one paid charge `ch_3UsuugGzePuXAsNn0aUUxOdr`, independently checked by listing charges for the intent. The USD 26 total included USD 5 shipping and USD 1 tax.
+- Transfer `tr_3UsuugGzePuXAsNn0AqE1cyR` to `acct_1Uh1ZMGZ6otFM0JJ` was USD 23 including shipping. USD 2 commission and USD 1 tax remained before a USD 1.05 fee on `txn_3UsuugGzePuXAsNn0ocWNR4H`. The remaining USD 1.95 includes tax. Matching reconciliation twice enabled shipment and the expected notices were recorded without external delivery.
+- A temporary CLI listener received genuine event `evt_3UsuugGzePuXAsNn0QgpwGwX`. Original signed bytes were passed to the Commerce gateway onNotify method after local payment. HTTP responses were 200, 200 on captured replay and 400 on an invalid signature. No remote endpoint changed. Concurrent live browser return remains unverified.
+- Standalone 390 × 844 Chromium 161.0.8219.4 showed the test indicator, zero visible inputs and no Card option after 25 seconds, with an aborted hCaptcha request. The cause remains unconfirmed. No challenge bypass. Hosted enrollment and browser authentication recovery still require the interactive rehearsal below.
+
 ## December 31, 2026 final verification
 
 At `c415c87` all 202 custom tests passed with 5,465 assertions and 100 deprecations. The Commerce deployment rehearsal and optional Chromium dispatch check at `6bf8ef7` used a manual fixture payment. A USD 20.00 auction, USD 5.00 shipping and USD 1.00 tax produced a single USD 26.00 local payment and one agreement. The report showed USD 2.00 commission, USD 18.00 merchandise proceeds and zero verified transfers, with verification pending. No automatic jobs or external transfers were created. Manual dispatch, buyer tracking and notice deduplication passed. This does not change earlier real winner-payment evidence.

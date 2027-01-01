@@ -1,5 +1,13 @@
 # Plant Marketplace — Development Handoff
 
+## December 31, 2026 seller operations and label rehearsal
+
+- `f465e3d` adds the optional [sandbox label module](shipping-labels.md). `c415c87` adds private package presets at /seller/sales/packages. No real postage, dispatch, financial adjustment or external communication occurs on confirmation. Three final targeted label kernel cases passed 309 assertions with 78 deprecations.
+- `22b7de5` adds /seller/sales/report and /seller/sales/report.csv. Two fulfillment cases passed 282 assertions with 81 deprecations. One mocked lifecycle case passed 140 assertions with 83 deprecations, including loss of verified transfer status on discrepancy. One enrollment and seller browser journey passed 62 assertions with 87 deprecations. These runs overlap the full suite.
+- `2020282` limits the synthetic tax zone to the quoted postal code. `380270a` adds a [reproducible proxy sale](marketplace-deployment.md) with one USD 26 manual fixture payment. A 375 px Chromium test observed overlapping label confirmations returning 303 and a completed read-only 200, one purchased simulation, two byte-identical no-store PDFs, a separate dispatch control and the expected CSV totals. A buyer was denied access. The signed Stripe event and the separate hosted browser blocker are recorded in the [payment handoff](payment-reliability-handoff.md).
+- The initial 202-test run produced 4,319 assertions, 17 container errors and 100 deprecations. All errors were missing marketplace_order.sales in the payment kernel fixture. `71a21ab` loads the actual dependency chain. Two targeted cases passed 137 assertions with 77 deprecations. Full regression reruns are pending.
+- See [operations and capacity results](marketplace-operations.md) and [private beta gates](private-beta-checklist.md). Next, complete interactive hosted setup on a separate sandbox deployment with a distinct test identity and isolated settings. Avoid reusing the synthetic seller or a retained site's customer idempotency namespace.
+
 ## December 31, 2026 Restricted Commerce deployment
 
 On feat/stripe-connect, `0cce125` supersedes the previous empty Commerce rehearsal. The [deployment script](marketplace-deployment.md) ran from a committed tree in an independent DDEV project with the locked dependencies. Standard install, two imports, database update, cache rebuild, zero pre-fixture drift, provisioning and both preflight checks passed. Seven module schemas validated. Anonymous requests returned two public 200s and nineteen private 403s without redirects. Existing retained data was untouched. See the payment handoff for the narrower Stripe result.

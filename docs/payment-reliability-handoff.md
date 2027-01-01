@@ -1,5 +1,13 @@
 # Auction payment development handoff
 
+## December 31, 2026 Sandbox signature rehearsal
+
+A temporary test-mode Stripe CLI listener received genuine successful standalone SetupIntents. The first delivery for `seti_1Usu2tGzePuXAsNnK2tlBOIL` returned 503 because kernel settings initialization cleared the in-memory signing configuration. Booting the kernel before supplying the temporary signing secret resolved this.
+
+Stripe test-mode `seti_1Usu3HGzePuXAsNnnifWWqaf` succeeded. The listener relayed the original body and signature of `evt_1Usu3IGzePuXAsNnr8We0tfi` through a local HTTP relay into a Drupal kernel POST at `/payment/notify/marketplace_stripe_test`. The Commerce gateway returned 200, the same captured delivery replayed locally returned 200, and an invalid signature returned 400. The relay allowed only a fresh fixture marker and livemode false. No endpoint edits, credentials stored in configuration, hosted interaction or new charges. The gateway intentionally ignores this event after verification. This establishes signature handling only.
+
+The disposable gateway has no API keys and remains disabled. Complete the supported interactive browser step below on a key-configured isolated session with a test-ready seller. Use a fresh bound PaymentIntent for overlapping browser and signed payment completion, then check one payment, one destination transfer, one agreement, matched fees and fulfillment. The standalone setup does not satisfy hosted enrollment, replacement, withdrawal or recovery acceptance.
+
 ## December 30, 2026 acceptance boundary
 
 The locked disposable deployment has zero Commerce stores, zero payment gateways, no auctions, no published USD store, and disabled enrollment, charging, settlement worker and mail delivery. Registration remains admin-only. The enrollment request already specifies hosted setup mode, USD, card only, a customer and HTTPS Checkout host validation. The earlier missing card fields cannot be attributed to a missing card payment option from this evidence. No new external payment, listener or real hosted completion was attempted. The isolated setup/replacement, proxy winner and concurrent completion tests passed 3 tests and 225 assertions with 90 deprecations using local transports.

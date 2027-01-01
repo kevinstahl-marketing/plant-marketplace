@@ -1,5 +1,9 @@
 # Plant Marketplace — Development Handoff
 
+## December 31, 2026 Restricted Commerce deployment
+
+On feat/stripe-connect, `0cce125` supersedes the previous empty Commerce rehearsal. The [deployment script](marketplace-deployment.md) ran from a committed tree in an independent DDEV project with the locked dependencies. Standard install, two imports, database update, cache rebuild, zero pre-fixture drift, provisioning and both preflight checks passed. Seven module schemas validated. Anonymous requests returned two public 200s and nineteen private 403s without redirects. Existing retained data was untouched. See the payment handoff for the narrower Stripe result.
+
 ## December 30, 2026 auction development
 
 Recovered clean `feat/stripe-connect` at `e09f077`. The retained site, historical settlements 1, 9, 10 and 12, registration policy, Stripe endpoints and all processing switches remain unchanged. The disposable project uses the committed lockfile and isolated marketplace_test database. See [payment prerequisites and combined shipping](payment-reliability-handoff.md#december-30-2026-acceptance-boundary).

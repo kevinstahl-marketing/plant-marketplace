@@ -24,6 +24,7 @@ final class LabelManager {
     private readonly TimeInterface $clock,
     private readonly UuidInterface $uuid,
     private readonly LabelProvider $provider,
+    private readonly PackagePresets $packages,
   ) {}
 
   private function authorize(int $sale, int $parcel): int {
@@ -41,7 +42,7 @@ final class LabelManager {
   public function record(int $sale, int $parcel): ?array {
     $seller = $this->authorize($sale, $parcel);
     $row = $this->db->select('marketplace_label', 'l')
-      ->fields('l', ['state', 'operation', 'quote', 'service', 'tracking', 'cost', 'collected', 'expires'])
+      ->fields('l', ['state', 'operation', 'quote', 'service', 'tracking', 'tracking_status', 'remote_id', 'cost', 'collected', 'expires'])
       ->condition('seller_id', $seller)->condition('order_id', $sale)->condition('parcel', $parcel)
       ->execute()->fetchAssoc();
     if (!$row) {
@@ -77,20 +78,26 @@ final class LabelManager {
     }
     $price = $shipment->getAmount();
     $collected = $price?->getCurrencyCode() === 'USD' ? (int) round((float) $price->getNumber() * 100) : NULL;
-    $fingerprint = hash('sha256', json_encode([$seller, $sale, $parcel, $destination, $collected], JSON_THROW_ON_ERROR));
-    return compact('seller', 'destination', 'collected', 'fingerprint');
+    $origin = $this->external() ? $this->packages->origin() : [];
+    $fingerprint = hash('sha256', json_encode([$seller, $sale, $parcel, $destination, $collected, $origin, $this->external()], JSON_THROW_ON_ERROR));
+    return compact('seller', 'destination', 'collected', 'fingerprint', 'origin');
   }
 
   public function quote(int $sale, int $parcel, ShippingSpecification $package): void {
     $context = $this->context($sale, $parcel);
-    $rates = $this->provider->rates($package, $context['destination']);
+    $existing = $this->record($sale, $parcel);
+    if ($existing && $existing['state'] !== 'quoted') {
+      throw new \DomainException('This parcel already has a label request.');
+    }
+    $operation = $this->uuid->generate();
+    $quote = $this->provider->rates($package, $context['destination'], $context['origin'], $operation);
     $now = $this->clock->getCurrentTime();
     $values = [
       'seller_id' => $context['seller'], 'order_id' => $sale, 'parcel' => $parcel,
-      'operation' => $this->uuid->generate(), 'state' => 'quoted',
+      'operation' => $operation, 'remote_id' => $quote['shipment'] ?? NULL, 'state' => 'quoted',
       'fingerprint' => $context['fingerprint'], 'collected' => $context['collected'],
       'changed' => $now, 'expires' => $now + 600,
-      'quote' => json_encode(['package' => $package->toFieldValues(), 'rates' => $rates], JSON_THROW_ON_ERROR),
+      'quote' => json_encode(['package' => $package->toFieldValues()] + $quote, JSON_THROW_ON_ERROR),
     ];
     if ($this->db->update('marketplace_label')->fields($values)->condition('parcel', $parcel)
       ->condition('order_id', $sale)->condition('seller_id', $context['seller'])->condition('state', 'quoted')->execute()) {
@@ -114,7 +121,8 @@ final class LabelManager {
       $cost = $row['quote']['rates'][$service] ?? NULL;
       $now = $this->clock->getCurrentTime();
       // Claim the exact displayed quote durably before crossing the provider boundary.
-      if (!is_int($cost) || $cost < 0 || $operation !== $row['operation']
+      if (!$this->canBuy() || $this->external() !== isset($row['remote_id'])
+        || !is_int($cost) || $cost < 0 || $operation !== $row['operation']
         || !$this->db->update('marketplace_label')->fields([
           'state' => 'pending', 'changed' => $now, 'service' => $service, 'cost' => $cost,
         ])->condition('parcel', $parcel)->condition('operation', $operation)
@@ -123,22 +131,31 @@ final class LabelManager {
         throw new \DomainException('Rate expired, changed or already claimed. Reload the sale.');
       }
       try {
-        $result = $this->provider->purchase($operation, $service, $cost, $row['quote']['package'], $context['destination']);
+        $result = $this->provider->purchase($operation, $service, $cost, $row['quote'], $context['destination']);
         $fields = ['state' => 'failed'];
         if ($result !== NULL) {
           if (!str_starts_with($result['pdf'] ?? '', '%PDF-') || !preg_match('/^[A-Z0-9-]{1,64}$/D', $result['tracking'] ?? '')) {
             throw new \UnexpectedValueException();
           }
-          $fields = ['state' => 'purchased', 'pdf' => $result['pdf'], 'tracking' => $result['tracking']];
+          $fields = ['state' => 'purchased', 'pdf' => $result['pdf'], 'tracking' => $result['tracking'], 'tracker' => $result['tracker'] ?? NULL];
         }
       }
       catch (\Throwable) {
         $fields = ['state' => 'uncertain'];
       }
+      $transaction = $this->db->startTransaction();
       $fields['changed'] = $this->clock->getCurrentTime();
       if (!$this->db->update('marketplace_label')->fields($fields)->condition('operation', $operation)
         ->condition('state', 'pending')->execute()) {
         throw new \DomainException('Label requires review. Do not retry.');
+      }
+      try {
+        $this->log($sale, $context['seller'], $operation, $fields['state'], $fields['state'] === 'purchased' ? $cost : NULL);
+        unset($transaction);
+      }
+      catch (\Throwable $e) {
+        $transaction->rollBack();
+        throw $e;
       }
     }
     finally {
@@ -146,11 +163,94 @@ final class LabelManager {
     }
   }
 
+  public function external(): bool {
+    return $this->provider instanceof EasyPostProvider;
+  }
+
+  public function canBuy(): bool {
+    return !$this->external() || $this->provider->purchasing();
+  }
+
+  public function canRefund(): bool {
+    return $this->external() && $this->provider->refunds();
+  }
+
+  private function log(int $sale, int $seller, string $operation, string $stage, ?int $expense): void {
+    $this->db->insert('marketplace_label_entry')->fields([
+      'operation' => $operation, 'stage' => $stage, 'provider' => $this->external() ? 'easypost_test' : 'local',
+      'order_id' => $sale, 'seller_id' => $seller, 'actor' => $this->actor->id(),
+      'expense' => $expense, 'created' => $this->clock->getCurrentTime(),
+    ])->execute();
+  }
+
+  /** Explicit submission claims the operation once. Later checks use GET only. */
+  public function refund(int $sale, int $parcel, string $operation, bool $submit): void {
+    $seller = $this->authorize($sale, $parcel);
+    if (!$this->external() || ($submit && !$this->canRefund())) {
+      throw new \DomainException('Sandbox refund service unavailable.');
+    }
+    $orders = $this->entities->getStorage('commerce_order');
+    $orders->loadForUpdate($sale);
+    try {
+      $row = $this->record($sale, $parcel);
+      if (!$row || !$row['remote_id'] || $row['operation'] !== $operation) {
+        throw new \DomainException('Reload this label before continuing.');
+      }
+      $state = $row['state'];
+      if ($submit) {
+        $this->context($sale, $parcel);
+        if ($state !== 'purchased' || !in_array($row['tracking_status'], ['', 'unknown', 'pre_transit'], TRUE)) {
+          throw new \DomainException('Only an unused, undispatched label may be submitted.');
+        }
+        $this->transition($row, $seller, $sale, 'refund_requested');
+        $row['state'] = 'refund_requested';
+      }
+      elseif (!in_array($state, ['refund_requested', 'refund_pending', 'refund_uncertain'], TRUE)) {
+        throw new \DomainException('No open refund request.');
+      }
+      try {
+        $next = $this->provider->refundStatus($row['remote_id'], $operation, $submit);
+      }
+      catch (\Throwable) {
+        if (!$submit) {
+          throw new \DomainException('Unable to refresh the provider observation.');
+        }
+        $next = 'refund_uncertain';
+      }
+      if ($next !== $row['state'] && !(!$submit && $next === 'refund_uncertain')) {
+        $this->transition($row, $seller, $sale, $next);
+      }
+    }
+    finally {
+      $orders->releaseLock($sale);
+    }
+  }
+
+  private function transition(array $row, int $seller, int $sale, string $next): void {
+    $transaction = $this->db->startTransaction();
+    try {
+      $update = $this->db->update('marketplace_label')->fields([
+        'state' => $next, 'changed' => $this->clock->getCurrentTime(),
+      ])->condition('operation', $row['operation'])->condition('state', $row['state']);
+      if ($next === 'refund_requested') {
+        $update->condition('tracking_status', ['', 'unknown', 'pre_transit'], 'IN');
+      }
+      if (!$update->execute()) {
+        throw new \DomainException('Label status changed. Review the current record.');
+      }
+      $this->log($sale, $seller, $row['operation'], $next, $next === 'refunded' ? -(int) $row['cost'] : NULL);
+    }
+    catch (\Throwable $e) {
+      $transaction->rollBack();
+      throw $e;
+    }
+  }
+
   public function document(int $sale, int $parcel): string {
     $seller = $this->authorize($sale, $parcel);
     $pdf = $this->db->select('marketplace_label', 'l')->fields('l', ['pdf'])
       ->condition('order_id', $sale)->condition('parcel', $parcel)->condition('seller_id', $seller)
-      ->condition('state', 'purchased')->execute()->fetchField();
+      ->condition('state', ['purchased', 'refund_rejected'], 'IN')->execute()->fetchField();
     if (!$pdf) {
       throw new AccessDeniedHttpException();
     }

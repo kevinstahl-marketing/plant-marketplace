@@ -40,3 +40,32 @@ marketplace_labels.packages:
     _custom_access: '\Drupal\marketplace_order\Controller\SellerSalesController::access'
   options:
     no_cache: true
+marketplace_labels.origin:
+  path: '/seller/sales/origin'
+  defaults:
+    _form: '\Drupal\marketplace_labels\OriginForm'
+    _title: 'Shipping origin'
+  requirements:
+    _permission: 'manage own marketplace sales'
+    _custom_access: '\Drupal\marketplace_order\Controller\SellerSalesController::access'
+  options:
+    no_cache: true
+marketplace_labels.tracking:
+  path: '/marketplace-labels/easypost/tracking'
+  defaults:
+    _controller: '\Drupal\marketplace_labels\TrackingController::receive'
+  methods: [POST]
+  requirements:
+    _access: 'TRUE'
+  options:
+    no_cache: true
+marketplace_labels.expenses:
+  path: '/seller/sales/postage'
+  defaults:
+    _controller: '\Drupal\marketplace_labels\LabelOperations::expenses'
+    _title: 'Sandbox postage history'
+  requirements:
+    _permission: 'manage own marketplace sales'
+    _custom_access: '\Drupal\marketplace_order\Controller\SellerSalesController::access'
+  options:
+    no_cache: true

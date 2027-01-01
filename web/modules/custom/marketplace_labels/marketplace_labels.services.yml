@@ -1,9 +1,11 @@
 services:
   marketplace_labels.provider:
-    class: Drupal\marketplace_labels\LocalProvider
+    class: Drupal\marketplace_labels\LabelProvider
+    factory: ['Drupal\marketplace_labels\EasyPostProvider', 'create']
+    arguments: ['@http_client']
   marketplace_labels.manager:
     class: Drupal\marketplace_labels\LabelManager
-    arguments: ['@database', '@entity_type.manager', '@marketplace_order.sales', '@current_user', '@datetime.time', '@uuid', '@marketplace_labels.provider']
+    arguments: ['@database', '@entity_type.manager', '@marketplace_order.sales', '@current_user', '@datetime.time', '@uuid', '@marketplace_labels.provider', '@marketplace_labels.packages']
   marketplace_labels.packages:
     class: Drupal\marketplace_labels\PackagePresets
     arguments: ['@current_user', '@marketplace_order.sales', '@user.data', '@entity_type.manager']

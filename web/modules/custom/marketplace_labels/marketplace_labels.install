@@ -7,6 +7,21 @@ function marketplace_labels_schema(): array {
   $integer = ['type' => 'int', 'unsigned' => TRUE, 'not null' => TRUE];
   $string = ['type' => 'varchar', 'length' => 64, 'not null' => TRUE];
   return [
+    'marketplace_label_entry' => [
+      'description' => 'Append-only observations of sandbox postage operations in USD cents.',
+      'fields' => [
+        'operation' => $string,
+        'stage' => $string,
+        'provider' => $string,
+        'seller_id' => $integer,
+        'order_id' => $integer,
+        'actor' => $integer,
+        'created' => $integer,
+        'expense' => ['type' => 'int', 'not null' => FALSE],
+      ],
+      'primary key' => ['operation', 'stage'],
+      'indexes' => ['seller_period' => ['seller_id', 'created'], 'sale' => ['order_id']],
+    ],
     'marketplace_label' => [
       'description' => 'One sandbox label reservation per Commerce shipment. Amounts are USD cents.',
       'fields' => [
@@ -22,12 +37,38 @@ function marketplace_labels_schema(): array {
         'service' => $string + ['default' => ''],
         'cost' => $integer + ['default' => 0],
         'collected' => ['type' => 'int', 'not null' => FALSE],
+        'remote_id' => ['type' => 'varchar', 'length' => 64, 'not null' => FALSE],
+        'tracker' => ['type' => 'varchar', 'length' => 64, 'not null' => FALSE],
+        'tracking_status' => $string + ['default' => ''],
+        'tracking_time' => $integer + ['default' => 0],
+        'tracking_event' => $string + ['default' => ''],
         'tracking' => $string + ['default' => ''],
         'pdf' => ['type' => 'blob', 'size' => 'big', 'not null' => FALSE],
       ],
       'primary key' => ['parcel'],
-      'unique keys' => ['operation' => ['operation']],
+      'unique keys' => ['operation' => ['operation'], 'remote_id' => ['remote_id'], 'tracker' => ['tracker']],
       'indexes' => ['health' => ['state', 'changed'], 'seller' => ['seller_id', 'changed'], 'sale' => ['order_id']],
     ],
   ];
+}
+
+/**
+ * Install provider identifiers and independent label expense history.
+ */
+function marketplace_labels_update_11001(): void {
+  $schema = Drupal::database()->schema();
+  $tables = marketplace_labels_schema();
+  if (!$schema->tableExists('marketplace_label_entry')) {
+    $schema->createTable('marketplace_label_entry', $tables['marketplace_label_entry']);
+  }
+  foreach (['remote_id', 'tracker', 'tracking_status', 'tracking_time', 'tracking_event'] as $field) {
+    if (!$schema->fieldExists('marketplace_label', $field)) {
+      $schema->addField('marketplace_label', $field, $tables['marketplace_label']['fields'][$field]);
+    }
+  }
+  foreach (['remote_id', 'tracker'] as $field) {
+    if (!$schema->indexExists('marketplace_label', $field)) {
+      $schema->addUniqueKey('marketplace_label', $field, [$field]);
+    }
+  }
 }

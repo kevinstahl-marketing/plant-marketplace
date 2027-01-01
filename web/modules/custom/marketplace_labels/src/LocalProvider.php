@@ -9,13 +9,13 @@ use Drupal\marketplace_auction\ValueObject\ShippingSpecification;
 /** Exercises the provider boundary without network access or valid postage. */
 final class LocalProvider implements LabelProvider {
 
-  public function rates(ShippingSpecification $package, array $destination): array {
+  public function rates(ShippingSpecification $package, array $destination, array $origin, string $operation): array {
     $volume = $package->lengthMm * $package->widthMm * $package->heightMm;
     $units = (int) ceil(max($package->weightGrams, $volume / 5000) / 500);
-    return ['Ground' => 400 + 75 * $units, 'Express' => 900 + 120 * $units];
+    return ['provider' => 'local', 'rates' => ['Ground' => 400 + 75 * $units, 'Express' => 900 + 120 * $units]];
   }
 
-  public function purchase(string $operation, string $service, int $cents, array $package, array $destination): ?array {
+  public function purchase(string $operation, string $service, int $cents, array $quote, array $destination): ?array {
     if (!in_array($service, ['Ground', 'Express'], TRUE)) {
       return NULL;
     }

@@ -32,6 +32,23 @@ final class PackagePresets {
     return 'packages.' . $seller;
   }
 
+  public function origin(): array {
+    return $this->data->get('marketplace_labels', $this->actor->id(), 'origin.' . $this->key()) ?? [];
+  }
+
+  public function saveOrigin(array $address): void {
+    $name = 'origin.' . $this->key();
+    if (!$address) {
+      $this->data->delete('marketplace_labels', $this->actor->id(), $name);
+      return;
+    }
+    $profile = $this->entities->getStorage('profile')->create(['type' => 'customer', 'address' => $address]);
+    if (($address['country_code'] ?? '') !== 'US' || count($profile->get('address')->validate())) {
+      throw new \DomainException('Enter a valid US origin address.');
+    }
+    $this->data->set('marketplace_labels', $this->actor->id(), $name, $profile->get('address')->first()->getValue());
+  }
+
   public function load(): array {
     return $this->data->get('marketplace_labels', $this->actor->id(), $this->key()) ?? [];
   }

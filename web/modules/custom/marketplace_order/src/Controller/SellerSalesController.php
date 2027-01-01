@@ -40,6 +40,8 @@ final class SellerSalesController extends ControllerBase {
       $items[] = Link::createFromRoute($this->t('Sales report'), 'marketplace_finance.seller_report');
     }
     if ($this->moduleHandler()->moduleExists('marketplace_labels')) {
+      $items[] = Link::createFromRoute($this->t('Sandbox postage history'), 'marketplace_labels.expenses');
+      $items[] = Link::createFromRoute($this->t('Shipping origin'), 'marketplace_labels.origin');
       $items[] = Link::createFromRoute($this->t('Saved packages'), 'marketplace_labels.packages');
     }
     $rows = [];

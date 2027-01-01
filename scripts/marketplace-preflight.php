@@ -16,6 +16,8 @@ $check = static function (bool $ok, string $item): void {
   }
 };
 $check((bool) preg_match('/^rr-commerce-[a-f0-9]{2,12}$/D', (string) getenv('DDEV_PROJECT')), 'disposable project');
+$check((getenv('RR_LABEL_PROVIDER') ?: 'local') === 'local'
+  && !getenv('RR_EASYPOST_TEST_BUY') && !getenv('RR_EASYPOST_TEST_REFUND'), 'local labels only');
 $check(Drupal::installProfile() === 'standard' && Drupal::config('system.site')->get('uuid') === Drupal::service('config.storage.sync')->read('system.site')['uuid'], 'site identity');
 foreach ([
   'system.mail' => ['interface.default' => 'test_mail_collector'],

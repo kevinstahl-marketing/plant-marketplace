@@ -14,9 +14,11 @@ ddev composer install --no-interaction --prefer-dist
 [[ "$(ddev exec printenv DDEV_PROJECT)" == "$name" ]]
 [[ "$(ddev mysql -Nse 'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()')" == 0 ]]
 ddev drush site:install standard -q -y --account-pass="$(openssl rand -hex 32)" >/dev/null
+ddev exec mkdir -p -m 700 /var/www/html/private
 chmod u+w web/sites/default/settings.php
 cat >>web/sites/default/settings.php <<'PHP'
 
+$settings['file_private_path'] = '/var/www/html/private';
 $settings['config_sync_directory'] = '../config/sync';
 $config['system.mail']['interface']['default'] = 'test_mail_collector';
 $config['automated_cron.settings']['interval'] = 0;
@@ -35,6 +37,11 @@ ddev drush cache:rebuild
 ddev drush config:import -y
 drift=$(ddev drush config:status --format=list)
 [[ -z "$drift" ]] || { echo "$drift"; exit 1; }
+ddev drush php:eval '
+$path = realpath(\Drupal\Core\Site\Settings::get("file_private_path"));
+if (!$path || !is_writable($path) || str_starts_with($path . "/", DRUPAL_ROOT . "/")) {
+  throw new RuntimeException("Expected writable private storage outside the web root.");
+}'
 ddev drush php:script scripts/marketplace-preflight.php provision
 ddev drush php:script scripts/marketplace-preflight.php
 ddev exec bash scripts/check-marketplace-access.sh

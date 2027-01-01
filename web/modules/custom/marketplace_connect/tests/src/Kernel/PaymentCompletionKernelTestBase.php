@@ -23,6 +23,7 @@ abstract class PaymentCompletionKernelTestBase extends OrderKernelTestBase {
 
   protected static $modules = [
     'commerce_cart', 'commerce_checkout', 'commerce_payment', 'commerce_stripe',
+    'file', 'image', 'media', 'physical', 'commerce_shipping', 'marketplace_auction', 'marketplace_order',
     'marketplace_seller', 'marketplace_connect', 'marketplace_finance',
   ];
 

@@ -105,13 +105,59 @@ async function sellerChecks(page) {
   console.log('Private reprints, pending dispatch, mobile widths and USD summary passed.');
 }
 
+function collectFixtureNotices() {
+  // A single disposable order, local-only mail and no queued financial work.
+  assert.equal(drush('sqlq', 'SELECT COUNT(*) FROM marketplace_order_settlement'), '1');
+  assert.equal(drush('sqlq', 'SELECT COUNT(*) FROM marketplace_autopay_review'), '0');
+  drush('php:eval', `
+    if (Drupal::config('marketplace_notifications.settings')->get('delivery_enabled') !== FALSE ||
+      Drupal::config('system.mail')->get('interface.default') !== 'test_mail_collector') {
+      throw new RuntimeException();
+    }
+    $delivery = Drupal::service('marketplace_notifications.delivery');
+    $delivery->collectSales();
+    $delivery->collectSales();
+  `);
+}
+
+async function dispatchFixture(seller, buyer) {
+  const tracking = 'DISPOSABLE-TRACK-31';
+  assert.equal(drush('sqlq', "SELECT COUNT(*) FROM commerce_payment WHERE order_id=1 AND payment_gateway='manual_fixture' AND state='completed'"), '1');
+  assert.equal(drush('sqlq', 'SELECT COUNT(*) FROM marketplace_connect_payment_attempt'), '0');
+  collectFixtureNotices();
+  assert.equal(drush('sqlq', "SELECT COUNT(*) FROM marketplace_notice WHERE kind='fulfill'"), '1');
+  assert.equal(drush('sqlq', "SELECT COUNT(*) FROM marketplace_notice WHERE kind='shipped'"), '0');
+  const before = await seller.request.get(base + path + '/download');
+  assert.equal(before.status(), 200);
+  await buyer.goto(base + '/account/auction-wins');
+  assert.equal(await buyer.getByText(tracking, { exact: false }).count(), 0);
+  await seller.goto(base + '/seller/sales/1');
+  await seller.locator('select[name=parcel]').selectOption('1');
+  await seller.locator('select[name="carrier"]').selectOption('UPS');
+  await seller.locator('input[name="tracking"]').fill(tracking);
+  await seller.getByRole('button', { name: 'Mark as shipped' }).click();
+  await seller.getByText('Shipment recorded.').first().waitFor();
+  assert.equal(await seller.getByRole('button', { name: 'Mark as shipped' }).count(), 0);
+  await buyer.reload();
+  await buyer.getByText('UPS ' + tracking, { exact: false }).first().waitFor();
+  const after = await seller.request.get(base + path + '/download');
+  assert.equal(after.status(), 200);
+  assert((await before.body()).equals(await after.body()));
+  assert.equal(drush('sqlq', "SELECT COUNT(*) FROM commerce_order WHERE order_id=1 AND state='completed'"), '1');
+  assert.equal(drush('sqlq', 'SELECT COUNT(*) FROM marketplace_finance_transaction'), '1');
+  collectFixtureNotices();
+  assert.equal(drush('sqlq', "SELECT COUNT(*) FROM marketplace_notice n INNER JOIN commerce_order o ON o.order_id=n.subject_id AND n.uid=o.uid WHERE n.kind='shipped'"), '1');
+  console.log('Separate manual dispatch, buyer tracking, deduplicated notices and post-dispatch reprint passed.');
+}
+
 async function run() {
   drush('php:script', 'scripts/marketplace-preflight.php');
   const browser = await chromium.launch({
     args: ['--no-proxy-server', '--host-resolver-rules=MAP ' + project + '.ddev.site 127.0.0.1'],
   });
   try {
-    await sellerChecks(await login(browser, 'seller'));
+    const seller = await login(browser, 'seller');
+    await sellerChecks(seller);
     const buyer = await login(browser, 'buyer');
     for (const route of [path, path + '/download', '/seller/sales/packages', '/seller/sales/report', '/seller/sales/report.csv']) {
       const response = await buyer.request.get(base + route, { maxRedirects: 0 });
@@ -119,6 +165,9 @@ async function run() {
     }
     assert.equal(drush('sqlq', "SELECT COUNT(*) FROM marketplace_label WHERE parcel=1 AND state='purchased'"), '1');
     console.log('Buyer access denied on five routes. One purchased simulation recorded.');
+    if (process.argv[3] === '--dispatch-fixture') {
+      await dispatchFixture(seller, buyer);
+    }
   }
   finally {
     await browser.close();
